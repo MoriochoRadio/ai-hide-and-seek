@@ -8,6 +8,8 @@
     dark: { hemiSky: 0x5f7fc0, hemiGround: 0x2c2436, hemi: 0.62, sun: 0xb9ccff, sunI: 0.55, sand: '#8d7a78', sandDot: '#75636a', side: 0x4a3942, cone: 0xffa63d, coneA: 0.42, lantern: 1 }
   };
 
+  const NIGHT = Object.assign({}, LOOK.dark, { hemiSky: 0x6f8fd0, hemiGround: 0x1a1a2c, hemi: 0.2, sun: 0x9db8ff, sunI: 0.1, sand: '#9a8a80', sandDot: '#7d6c6c', cone: 0xff9a3d, coneA: 0.55, lantern: 0.6 });
+
   HS.makeStage = function (canvas, opt) {
     const T = root.THREE, O = opt || {};
     const renderer = new T.WebGLRenderer(Object.assign({ canvas, alpha: true, antialias: true }, O.renderer));
@@ -132,7 +134,10 @@
     cast[0].g.scale.setScalar(1.12); cast[1].g.scale.setScalar(1.12);
 
     // 술래가 실제로 볼 수 있는 땅을 부채꼴로
-    const FAN = 48, fans = [0, 1].map(() => { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array((FAN + 2) * 3), 3)); const ix = []; for (let i = 0; i < FAN; i++) ix.push(0, i + 2, i + 1); geo.setIndex(ix); const m = new T.Mesh(geo, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })); m.frustumCulled = false; scene.add(m); return m; });
+    const FAN = 48, fans = [0, 1].map(() => { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array((FAN + 2) * 3), 3)); const ix = []; for (let i = 0; i < FAN; i++) ix.push(0, i + 2, i + 1); geo.setIndex(ix); geo.setAttribute('color', new T.BufferAttribute(new Float32Array((FAN + 2) * 4).fill(1), 4)); const m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide })); m.frustumCulled = false; scene.add(m); return m; });
+    // 밤 모드: 손전등, 발밑의 옅은 빛, 도깨비의 번쩍이는 눈
+    const torch = new T.SpotLight(0xffe6bd, 2.3, 12.5, 0.6, 0.6, 1.1), aura = new T.PointLight(0xaec4ff, 0.42, 4.5, 1.4), nightFog = new T.Fog(col(0x070d1e).getHex(), 3, 15); torch.castShadow = !O.noShadow; torch.shadow.mapSize.set(1024, 1024); torch.shadow.camera.near = 0.2; torch.shadow.bias = -0.002; torch.visible = aura.visible = false; scene.add(torch, torch.target, aura);
+    const glowM = new T.MeshBasicMaterial({ color: col(0xffc93d) }), glows = [0, 1].map(i => { const g = new T.Group(); for (const s of [-1, 1]) { const m = new T.Mesh(sphere, glowM); m.position.set(0.45, 1.07, s * 0.17); m.scale.set(0.05, 0.075, 0.075); g.add(m); } g.visible = false; cast[i].b.add(g); return g; });
     // 머릿속 표시: 고른 캐릭터의 고리, 갈 방향 화살표, 벽을 재는 더듬이, 기억 속 위치
     const line = new T.BufferGeometry(); line.setAttribute('position', new T.BufferAttribute(new Float32Array(HS.RAYS * 6), 3)); const feel = new T.LineSegments(line, new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })); feel.frustumCulled = false; feel.visible = false; scene.add(feel);
     const flat = (g, c, o) => { const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col(c), transparent: true, opacity: o, depthWrite: false, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m; };
@@ -142,13 +147,13 @@
     const mine = new T.Mesh(cone, new T.MeshBasicMaterial({ color: col(0xffd400) })); mine.rotation.x = Math.PI; mine.scale.set(0.3, 0.5, 0.3); mine.visible = false; scene.add(mine);
     function marks(env, show, clock) {
       const md = show && show.mind, on = !!md && !env.out[md.i], me = show ? show.me : -1;
-      mine.visible = me >= 0 && !env.out[me]; if (mine.visible) mine.position.set(cast[me].g.position.x, 2.55 + Math.sin(clock * 5) * 0.12, cast[me].g.position.z);
+      mine.visible = me >= 0 && !env.out[me] && !nightMode; if (mine.visible) mine.position.set(cast[me].g.position.x, 2.55 + Math.sin(clock * 5) * 0.12, cast[me].g.position.z);
       halo.visible = !!md; if (md) halo.position.set(cast[md.i].g.position.x, 0.07, cast[md.i].g.position.z);
       feel.visible = on;
       if (on) { const c = cast[md.i].g.position, th = -cast[md.i].g.rotation.y, q = line.attributes.position.array; for (let r = 0; r < HS.RAYS; r++) { const t = th + r * 2 * Math.PI / HS.RAYS, L = env.yard.ray(c.x, c.z, Math.cos(t), Math.sin(t), HS.RAY_MAX); q.set([c.x + Math.cos(t) * 0.5, 0.5, c.z + Math.sin(t) * 0.5, c.x + Math.cos(t) * L, 0.5, c.z + Math.sin(t) * L], r * 6); } line.attributes.position.needsUpdate = true; }
       arrows.forEach((m, k) => { m.visible = on && !md.idle && md.go[k] > 0.02; if (!m.visible) return; const c = cast[md.i].g.position, t = -cast[md.i].g.rotation.y + HS.TURNS[k], v = md.go[k]; m.position.set(c.x + Math.cos(t) * 0.9, 0.09 + v * 0.02, c.z + Math.sin(t) * 0.9); m.rotation.y = -t; m.scale.set(0.7 + 2.6 * v, 1, 0.5 + 0.9 * v); m.material.opacity = 0.35 + 0.6 * v; });
       ghosts.forEach((g, k) => { const o = show && show.ghosts[k]; for (const m of g) m.visible = !!o; if (o) { const f = Math.max(0.25, 1 - o.age / 10); g[0].position.set(o.x, 0.06, o.z); g[1].position.set(o.x, 0.065, o.z); g[0].material.color.copy(col(o.s ? 0xe5402c : 0x2f86d6)); g[1].material.color.copy(g[0].material.color); g[0].material.opacity = 0.35 * f; g[1].material.opacity = 0.9 * f; } });
-      cast.forEach((c, i) => { c.g.visible = !(show && show.hide[i]); });
+      cast.forEach((c, i) => { c.g.visible = !(show && show.hide[i]) && !(nightMode === 'eye' && i === view.follow); });
       fans.forEach((f, i) => { if (show && show.hide[i]) f.visible = false; });
     }
     // 먼지와 별
@@ -158,8 +163,20 @@
     function burst(x, y, z, n, color, power) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, p = pf[pi]; p.x = x; p.y = y; p.z = z; p.vx = Math.cos(a) * power * (0.5 + Math.random()); p.vz = Math.sin(a) * power * (0.5 + Math.random()); p.vy = power * (0.6 + Math.random()); p.life = 1; p.s = 0.08 + Math.random() * 0.1; puffs.setColorAt(pi, C.setHex(color).convertSRGBToLinear()); pi = (pi + 1) % PUFF; } if (puffs.instanceColor) puffs.instanceColor.needsUpdate = true; }
 
     // ---------- 카메라 ----------
-    const view = { az: 0.62, el: 0.86, dist: 1, tx: 0, tz: 0, follow: -1, play: false }; let W = 1, H = 1, fx = 0, fz = 0, fd = 1;
-    function resize(w, h, dpr) { W = Math.max(1, w); H = Math.max(1, h); renderer.setPixelRatio(Math.min(2, dpr || 1)); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
+    const view = { az: 0.62, el: 0.86, dist: 1, tx: 0, tz: 0, follow: -1, play: false }; let W = 1, H = 1, fx = 0, fz = 0, fd = 1, nightMode = '', yaw = null, lift = 0;
+    function resize(w, h, dpr) { W = Math.max(1, w); H = Math.max(1, h); renderer.setPixelRatio(Math.min(2, dpr || 1)); renderer.setSize(W, H, false); cam.aspect = W / H; lens(); }
+    function lens() { const n = nightMode === 'eye' || nightMode === 'over'; cam.fov = n ? (nightMode === 'over' ? 50 : W > H ? 64 : 80) : 36; cam.near = n ? 0.08 : 0.5; cam.far = n ? 60 : 200; cam.updateProjectionMatrix(); }
+    // mode: ''(낮), 'eye'(눈높이), 'over'(어깨 위), 'end'(판이 끝나 위에서 보기)
+    function night(mode) { if (mode === nightMode) return; nightMode = mode; yaw = null; const on = mode === 'eye' || mode === 'over'; torch.visible = aura.visible = on; sun.castShadow = !on; scene.fog = on ? nightFog : null; glows.forEach(g => { g.visible = !!mode; }); fans.forEach(f => { const c = f.geometry.attributes.color; for (let k = 1; k < FAN + 2; k++) c.setW(k, on ? 0 : 1); c.needsUpdate = true; }); fd = 1; lens(); theme(themeName); }
+    // 고른 캐릭터의 눈이나 어깨 위에서. 몸이 도는 것을 살짝 늦게 따라가 덜 어지럽게
+    function placeNight(env, dt) {
+      const i = view.follow, p = cast[i].g.position, th = -cast[i].g.rotation.y, s = i < HS.NS; if (yaw === null) yaw = th; let d = th - yaw; d -= Math.round(d / 6.28318) * 6.28318; yaw += d * (1 - Math.exp(-dt * (nightMode === 'over' ? 5 : 9)));
+      lift += ((env.held[i] >= 0 ? 1 : 0) - lift) * Math.min(1, dt * 5); const c = Math.cos(yaw), n = Math.sin(yaw), h = s ? 1.3 : 1.05, tc = Math.cos(th), tn = Math.sin(th);
+      if (nightMode === 'over') { cam.position.set(p.x - c * 3.4, 4.6, p.z - n * 3.4); cam.lookAt(p.x + c * 2.4, 0.3, p.z + n * 2.4); }
+      else { cam.position.set(p.x - c * 1.1 * lift, h + lift * 1.35, p.z - n * 1.1 * lift); cam.lookAt(p.x + c * 6, h - 0.35 - lift * 0.9, p.z + n * 6); }
+      torch.position.set(p.x + tc * 0.35, h + 0.3 + lift * 0.9, p.z + tn * 0.35); torch.target.position.set(p.x + (tc + c) * 3, 0.45, p.z + (tn + n) * 3); aura.position.set(p.x, 1.9, p.z); const shut = s && env.hiding; torch.intensity = shut ? 0 : 2.3; aura.intensity = shut ? 0 : 0.42;
+      view.az = Math.atan2(-c, -n); cam.updateMatrixWorld();
+    }
     function place(dt) {
       const k = Math.min(1, dt * (view.play ? 7 : 4)), f = view.follow >= 0 ? cast[view.follow].g.position : null;
       fx += ((f ? f.x : view.tx) - fx) * k; fz += ((f ? f.z : view.tz) - fz) * k;
@@ -179,8 +196,8 @@
       return best;
     }
 
-    let look = LOOK.light;
-    function theme(name) { const L = look = LOOK[name] || LOOK.light; hemi.color.copy(col(L.hemiSky)); hemi.groundColor.copy(col(L.hemiGround)); hemi.intensity = L.hemi; sun.color.copy(col(L.sun)); sun.intensity = L.sunI; sideM.color.copy(col(L.side)); lampM.emissiveIntensity = L.lantern * 1.2; lamps.forEach(p => { p.intensity = L.lantern * 0.9; }); fans.forEach(f => { f.material.color.copy(col(L.cone)); f.material.opacity = L.coneA; }); paintSand(L); }
+    let look = LOOK.light, themeName = 'light';
+    function theme(name) { themeName = name; const L = look = nightMode ? (nightMode === 'end' ? LOOK.dark : NIGHT) : LOOK[name] || LOOK.light; hemi.color.copy(col(L.hemiSky)); hemi.groundColor.copy(col(L.hemiGround)); hemi.intensity = L.hemi; sun.color.copy(col(L.sun)); sun.intensity = L.sunI; sideM.color.copy(col(L.side)); lampM.emissiveIntensity = L.lantern * 1.2; lamps.forEach(p => { p.intensity = L.lantern * 0.9; }); fans.forEach(f => { f.material.color.copy(col(L.cone)); f.material.opacity = L.coneA; }); paintSand(L); }
 
     // prev/cur 사이를 a(0..1)만큼 섞어서 그림
     function draw(env, prev, a, dt, clock, show) {
@@ -208,13 +225,13 @@
         }
       });
       for (let i = 0; i < PUFF; i++) { const p = pf[i]; if (p.life > 0) { p.life -= dt * 1.7; p.vy -= dt * 7; p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.z += p.vz * dt; } const s = p.life > 0 ? p.s * Math.min(1, p.life * 2) : 0; M.compose(V.set(p.x || 0, p.y || -9, p.z || 0), Q, S.set(s, s, s)); puffs.setMatrixAt(i, M); } puffs.instanceMatrix.needsUpdate = true;
-      marks(env, show, clock); place(dt); renderer.render(scene, cam);
+      marks(env, show, clock); if (nightMode === 'eye' || nightMode === 'over') placeNight(env, dt); else place(dt); renderer.render(scene, cam);
     }
     function onStep(env) {
       for (let i = 0; i < HS.NA; i++) if (env.bump[i] && cast[i].bump < 0.2) { cast[i].bump = 1; burst(env.x[i] + Math.cos(env.a[i]) * 0.45, 0.6, env.z[i] + Math.sin(env.a[i]) * 0.45, 3, 0xfff3d0, 1.3); }
       for (const e of env.events) { const j = HS.NS + e.h; cast[j].pop = 1; burst(env.x[j], 0.8, env.z[j], 14, e.type === 'catch' ? 0xffd400 : 0x9fdcff, 2.6); }
     }
     theme('light'); resize(O.width || 800, O.height || 600, 1);
-    return { renderer, scene, cam, view, resize, theme, setWalls, select, pickWall, pickCast, ground, draw, onStep, cast, get selected() { return selected; } };
+    return { renderer, scene, cam, view, resize, theme, night, get nightMode() { return nightMode; }, get yaw() { return yaw; }, setWalls, select, pickWall, pickCast, ground, draw, onStep, cast, get selected() { return selected; } };
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

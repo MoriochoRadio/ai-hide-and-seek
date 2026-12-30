@@ -62,7 +62,7 @@
     for (let q = 0; q < HS.NS; q++) env.observe(q, F, B.s.x + q * B.s.I); for (let q = 0; q < HS.NH; q++) env.observe(HS.NS + q, F, B.h.x + q * B.h.I);
     B.s.run(HS.NS); B.h.run(HS.NH);
     for (let q = 0; q < HS.NS; q++) act[q] = B.s.pick(q, rand); for (let q = 0; q < HS.NH; q++) act[HS.NS + q] = B.h.pick(q, rand);
-    if (play) act[play.me] = HS.steer(env.a[play.me], pad.want(stage ? stage.view.az : 0)) + (env.nb && pad.grab ? HS.ACTIONS : 0);
+    if (play) act[play.me] = (play.night && !stage.flat ? HS.drive(pad, env.a[play.me]) : HS.steer(env.a[play.me], pad.want(stage ? stage.view.az : 0))) + (env.nb && pad.grab ? HS.ACTIONS : 0);
   }
   function stepOnce() {
     snap();
@@ -88,6 +88,7 @@
       let n = 0; while (acc >= HS.DT && n++ < 8) { acc -= HS.DT; stepOnce(); } if (n >= 8) acc = 0;
     }
     if (stage) stage.draw(env, prev, Math.min(1, acc / HS.DT), paused ? 0.001 : dt * Math.min(speed, 2), clock, overlay());
+    if (play && play.night && !paused) sound.tick(env, play.me, dt); heart();
     hud();
   }
   // 요새 놀이: 도깨비가 걸어서 닿을 수 없는 토끼 수
@@ -228,7 +229,7 @@
     $('level').value = t && (keep === '' || keep === 'live') ? 'live' : keep === '' || keep === 'live' ? G.first || '1' : keep; bestLine();
   }
   function bestLine() {
-    const v = $('level').value, fog = $('fog').checked; if (v === 'live') { $('best').textContent = '배우는 중인 AI는 계속 달라져서 기록을 남기지 않아요.'; return; } if (!plain()) { $('best').textContent = '기록은 처음 담장과 기본 규칙에서만 남아요.'; return; }
+    const v = $('level').value, fog = fogKey(); if (v === 'live') { $('best').textContent = '배우는 중인 AI는 계속 달라져서 기록을 남기지 않아요.'; return; } if (!plain()) { $('best').textContent = '기록은 처음 담장과 기본 규칙에서만 남아요.'; return; }
     const h = best.get('h', GENS[v].games, fog), g = best.get('s', GENS[v].games, fog), out = [];
     if (h) out.push('토끼로 가장 오래 버틴 시간 ' + sec1(h.best) + ' (' + h.n + '판 중 ' + h.wins + '번 끝까지)');
     if (g) out.push('도깨비로 ' + (g.best === null ? '한 판에 가장 많이 잡은 수 ' + g.most + '마리' : '셋 다 잡은 가장 빠른 시간 ' + sec1(g.best)) + ' (' + g.n + '판 중 ' + g.wins + '번 성공)');
@@ -238,34 +239,47 @@
     const v = $('level').value; endTour();
     if (v !== 'live') { if (mode === 'train' || gs !== +v || gh !== +v) setGen(+v, +v); } endPlay(); pick(-1);
     const old = stage ? { az: stage.view.az, el: stage.view.el, dist: stage.view.dist, follow: stage.view.follow } : null;
-    play = { side, me: side === 's' ? 0 : HS.NS, level: v, fog: $('fog').checked, old, alive: 0, caught: 0, over: false, keepSpeed: speed };
+    play = { side, me: side === 's' ? 0 : HS.NS, level: v, fog: $('fog').checked, night: nightOn && !!stage, old, alive: 0, caught: 0, over: false, keepSpeed: speed };
     speed = 1; pad.clear(); if (paused) $('pause').click();
     if (stage) Object.assign(stage.view, { az: 0, el: 1.02, dist: 1, follow: play.me, play: true });
     $('speed').hidden = $('camera').hidden = true; $('quit').hidden = false; $('grab').hidden = !env.nb; grabbed(); $('result').hidden = true;
+    if (play.night) sound.start(); $('mute').hidden = !play.night;
     if (canvas.focus) canvas.focus({ preventScroll: true }); if ($('stage').scrollIntoView) $('stage').scrollIntoView({ block: 'nearest' }); playRound();
   }
-  function playRound() { play.alive = 0; play.caught = 0; play.over = false; play.plain = plain(); $('result').hidden = true; newRound(); who(); say(play.side === 'h' ? env.nb ? '도깨비가 세는 동안 상자로 문을 막아 보세요.' : '도깨비가 세는 동안 멀리 숨으세요.' : '눈을 감고 ' + rules.hideTime + '초를 세는 중이에요. 세고 나면 움직일 수 있어요.', rules.hideTime); }
+  function playRound() { play.alive = 0; play.caught = 0; play.over = false; play.plain = plain(); $('result').hidden = true; pad.clear(); lights(play.night ? ($('over').checked ? 'over' : 'eye') : ''); newRound(); who(); say(play.night && !stage.flat && play.side === 'h' ? '도깨비가 세는 동안 숨으세요. 왼쪽, 오른쪽으로 돌고 위로 가요.' : play.side === 'h' ? env.nb ? '도깨비가 세는 동안 상자로 문을 막아 보세요.' : '도깨비가 세는 동안 멀리 숨으세요.' : '눈을 감고 ' + rules.hideTime + '초를 세는 중이에요. 세고 나면 움직일 수 있어요.', rules.hideTime); }
   function endPlay() {
-    if (!play) return; const o = play; play = null; pad.clear(); $('stick').hidden = $('result').hidden = $('quit').hidden = $('grab').hidden = true; $('speed').hidden = $('camera').hidden = false; speed = o.keepSpeed;
+    if (!play) return; const o = play; play = null; pad.clear(); $('stick').hidden = $('result').hidden = $('quit').hidden = $('grab').hidden = true; $('speed').hidden = $('camera').hidden = false; speed = o.keepSpeed; lights(''); sound.stop(); $('mute').hidden = $('ear').hidden = true;
     if (stage) Object.assign(stage.view, o.old, { play: false }); who();
   }
   function grabbed() { $('grab').setAttribute('aria-pressed', String(!!pad.grab)); }
   $('grab').onclick = () => { pad.grab = !pad.grab; grabbed(); };
   function playStep() {
-    for (const e of env.events) if (e.type === 'catch' && play.side === 's' && e.s === play.me) play.caught++;
+    if (play.night) { hear(); const s = play.side === 'h' && !env.hiding && !env.out[play.me] && env.seen(play.me - HS.NS); if (s && !play.seen) say('도깨비한테 들켰어요!', 2); play.seen = s; } for (const e of env.events) if (e.type === 'catch' && play.side === 's' && e.s === play.me) play.caught++;
     const h = play.me - HS.NS, out = play.side === 'h' && env.out[play.me];
     if (play.side === 'h' && !env.hiding && !out && !env.done) play.alive += HS.DT;
     if (!play.over && (env.done || (out && !rules.thaw))) finish();
     else if (out && env.events.some(e => e.type === 'catch' && e.h === h)) say('얼었어요. 친구가 와서 건드려 주면 풀려나요.', 4);
   }
   function finish() {
-    play.over = true; const s = play.side === 's', left = HS.NH - env.out.reduce((a, b) => a + b, 0), win = s ? left === 0 : !env.out[play.me], sec = s ? (env.t - env.hideSteps) * HS.DT : Math.min(rules.roundTime, win ? rules.roundTime : play.alive), team = HS.NH - left;
-    const log = play.level !== 'live' && play.plain && plain(), prevBest = log && best.get(play.side, GENS[play.level].games, play.fog), had = prevBest ? prevBest.best : null, fresh = log && best.add(play.side, GENS[play.level].games, play.fog, { win, sec, caught: team });
+    play.over = true; if (play.night) lights('end'); const s = play.side === 's', left = HS.NH - env.out.reduce((a, b) => a + b, 0), win = s ? left === 0 : !env.out[play.me], sec = s ? (env.t - env.hideSteps) * HS.DT : Math.min(rules.roundTime, win ? rules.roundTime : play.alive), team = HS.NH - left;
+    const log = play.level !== 'live' && play.plain && plain(), prevBest = log && best.get(play.side, GENS[play.level].games, play.night ? 2 : play.fog), had = prevBest ? prevBest.best : null, fresh = log && best.add(play.side, GENS[play.level].games, play.night ? 2 : play.fog, { win, sec, caught: team });
     $('resHead').textContent = s ? (win ? sec1(sec) + ' 만에 다 잡았어요' : left + '마리를 놓쳤어요') : win ? '끝까지 버텼어요' : sec1(sec) + ' 버텼어요';
     const t = []; if (s) t.push('내가 ' + play.caught + '마리, 친구가 ' + (team - play.caught) + '마리 잡았어요.'); else if (!win) t.push(rules.roundTime + '초를 버티면 이겨요.');
     if (fresh) t.push(had ? '새 기록이에요. 지난 기록은 ' + sec1(had) + '였어요.' : '첫 기록으로 남겼어요.'); else if (had) t.push('내 최고 기록은 ' + sec1(had) + '예요.');
     if (win && play.level !== 'live' && +play.level < TOP) t.push('다음 단계 AI에도 도전해 보세요.'); $('resText').textContent = t.join(' '); $('result').hidden = false; pad.clear(); $('stick').hidden = true; bestLine();
   }
+  // ---------- 밤 모드 ----------
+  let nightOn = false; const sound = new HS.Sound(store), fogKey = () => nightOn ? 2 : $('fog').checked, calm = !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function lights(m) { if (stage) stage.night(m); $('stage').classList.toggle('night', !!m); if (m === '' || m === 'end') { $('heart').hidden = true; $('ear').hidden = true; } }
+  function setNight(on) { nightOn = on; $('day').setAttribute('aria-pressed', String(!on)); $('night').setAttribute('aria-pressed', String(on)); $('nightOpt').hidden = !on; $('fogRow').hidden = on; bestLine(); if (play && play.night !== on) join(play.side); }
+  function hear() {
+    const steps = sound.step(env, play.me, stage.flat ? -Math.PI / 2 : env.a[play.me]) || []; if (!$('earText').checked || play.over) return;
+    const h = steps.filter(q => q.at[2] < 8).sort((a, b) => a.at[2] - b.at[2])[0]; if (h) { play.earT = env.t; $('ear').hidden = false; $('ear').textContent = '발소리: ' + HS.way(Math.atan2(h.at[0], h.at[1])) + (h.at[2] < 3.5 ? ', 아주 가까워요' : ''); } else if (env.t - (play.earT || 0) > 10) $('ear').hidden = true;
+  }
+  function heart() { const h = $('heart'), n = play && play.night && !play.over && play.side === 'h' ? sound.near : 0; h.hidden = n <= 0; if (n > 0) { h.style.opacity = (0.35 + 0.65 * n).toFixed(2); h.style.transform = calm ? 'none' : 'scale(' + (1 + 0.28 * n * Math.exp(-6 * sound.phase)).toFixed(3) + ')'; } }
+  $('day').onclick = () => setNight(false); $('night').onclick = () => setNight(true); $('over').checked = calm; $('over').onchange = () => { if (play && play.night && !play.over) lights($('over').checked ? 'over' : 'eye'); };
+  const muteText = () => { $('mute').textContent = sound.muted ? '소리 켜기' : '소리 끄기'; $('mute').setAttribute('aria-pressed', String(sound.muted)); }; $('mute').onclick = () => { sound.mute(!sound.muted); muteText(); }; muteText();
+
   $('beRabbit').onclick = () => join('h'); $('beGoblin').onclick = () => join('s'); $('again').onclick = () => { if (play) playRound(); }; $('leave').onclick = $('quit').onclick = () => { endPlay(); newRound(); };
   $('level').onchange = bestLine; $('fog').onchange = () => { if (play) play.fog = $('fog').checked; bestLine(); };
   const typing = e => { const t = e.target; return t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || ''); };
@@ -276,7 +290,7 @@
   const show = { me: -1, mind: null, hide: [false, false, false, false, false], ghosts: [null, null, null] };
   function overlay() {
     show.me = play ? play.me : -1; show.mind = mind.i >= 0 ? mind.data : null; show.hide.fill(false); show.ghosts.fill(null);
-    const fog = play && play.fog && !env.done && !env.out[play.me], who1 = fog ? play.me : mind.i; if (who1 < 0) return show;
+    const eyes = play && play.night && stage && !stage.flat && stage.nightMode === 'eye', fog = play && !eyes && (play.fog || play.night) && !env.done && !env.out[play.me], who1 = fog ? play.me : mind.i; if (who1 < 0 || (eyes && who1 !== play.me && !env.done && mind.i < 0)) return show; if (eyes) return show;
     const s = who1 < HS.NS, off = s ? HS.NS : 0, n = s ? HS.NH : HS.NS, mem = s ? env.memS : env.memH;
     for (let k = 0; k < n; k++) { if (env.out[off + k] || mem[k * 3 + 2] === 0) continue; if (fog) show.hide[off + k] = true; if (!(s && env.hiding)) show.ghosts[k] = { x: mem[k * 3], z: mem[k * 3 + 1], age: mem[k * 3 + 2], s: !s }; }
     return show;
@@ -322,7 +336,8 @@
       const g = stage.ground(x, y); if (!g) return; const o = walls[drag.wall], w = keep([Math.round((g[0] + drag.dx) * 4) / 4, Math.round((g[1] + drag.dz) * 4) / 4, o[2], o[3]]);
       const was = drag.next || walls; if (was[drag.wall][0] === w[0] && was[drag.wall][1] === w[1]) return;
       drag.next = walls.map((q, i) => i === drag.wall ? w : q.slice()); stage.setWalls(drag.next); stage.select(sel); env.ground = new HS.Yard(drag.next);
-    } else { drag.far += Math.abs(x - drag.x) + Math.abs(y - drag.y); stage.view.az -= (x - drag.x) * 0.006; stage.view.el = Math.max(0.28, Math.min(1.5, stage.view.el + (y - drag.y) * 0.005)); drag.x = x; drag.y = y; }
+    } else if (play && play.night && !stage.flat && !play.over) { pad.aim = (pad.aim === null ? env.a[play.me] : pad.aim) + (x - drag.x) * 0.008; drag.x = x; drag.y = y; }
+    else { drag.far += Math.abs(x - drag.x) + Math.abs(y - drag.y); stage.view.az -= (x - drag.x) * 0.006; stage.view.el = Math.max(0.28, Math.min(1.5, stage.view.el + (y - drag.y) * 0.005)); drag.x = x; drag.y = y; }
   });
   const stickAt = () => { const t = pad.stick, el = $('stick'); el.hidden = !t; if (!t) return; el.style.left = t.x + 'px'; el.style.top = t.y + 'px'; const r = Math.hypot(t.dx, t.dy), k = r > 44 ? 44 / r : 1; el.firstElementChild.style.transform = 'translate(' + t.dx * k + 'px,' + t.dy * k + 'px)'; };
   const up = e => { ptr.delete(e.pointerId); if (pad.stick && pad.stick.id === e.pointerId) { pad.stick = null; stickAt(); return; } if (!drag) return; const d = drag; drag = null; if (d.wall >= 0) { if (d.next) commit(d.next, '담장을 옮겼어요'); } else if (d.far < 8) { if (d.cast >= 0) look(d.cast === mind.i ? -1 : d.cast); else { pick(-1); if (!play) look(-1); } } };
@@ -379,5 +394,5 @@
   showRules(); panels(); fit(); if (root.ResizeObserver) { const ro = new root.ResizeObserver(fit); ro.observe($('stage')); ro.observe($('panel')); } else root.addEventListener('resize', fit);
   root.addEventListener('pagehide', () => { if (mode === 'train') save(); });
   gameText(); if (/^#fort$/.test(root.location && root.location.hash)) setGame('fort'); else tourGo(0); root.requestAnimationFrame(t => { last = t; frame(t); });
-  HS.app = { get mode() { return mode; }, get log() { return log; }, get walls() { return walls; }, rules, get env() { return env; }, get game() { return G; }, setGame, gym, stage, get live() { return live; }, get tour() { return tour; }, get marks() { return marks; }, get play() { return play; }, pad, mind, best, overlay };
+  HS.app = { get mode() { return mode; }, get log() { return log; }, get walls() { return walls; }, rules, get env() { return env; }, get game() { return G; }, setGame, gym, stage, get live() { return live; }, get tour() { return tour; }, get marks() { return marks; }, get play() { return play; }, sound, setNight, pad, mind, best, overlay };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

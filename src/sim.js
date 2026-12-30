@@ -168,7 +168,7 @@ HS_PART(function (root) {
   class Env {
     constructor(yard, rules, seed) {
       this.rules = rules; this.rand = rng(seed || 1);
-      this.nb = rules.boxes ? rules.boxes.length : 0; this.bx = new Float64Array(NB); this.bz = new Float64Array(NB); this.held = new Int8Array(NA).fill(-1); this.lock = new Uint8Array(NB); this.fixed = false; // fixed: 상자를 못 움직이게(비교 실험용)
+      this.nb = rules.boxes ? rules.boxes.length : 0; this.bx = new Float64Array(NB); this.bz = new Float64Array(NB); this.held = new Int8Array(NA).fill(-1); this.lock = new Uint8Array(NB); this.slid = new Float64Array(NB); this.fixed = false; // fixed: 상자를 못 움직이게(비교 실험용)
       this.ground = yard;
       this.x = new Float64Array(NA); this.z = new Float64Array(NA); this.a = new Float64Array(NA);
       this.moved = new Float64Array(NA); this.bump = new Uint8Array(NA);
@@ -378,6 +378,7 @@ HS_PART(function (root) {
     }
     // 상자가 있는 마당의 움직임. 토끼가 잡고 버티면 도깨비 하나로는 못 밀고, 둘이면 천천히 밀림
     moveAll(hiding) {
+      this.slid.fill(0);
       const X = this.x, Z = this.z, A = this.a, W = this.want, held = this.held, touch = new Int8Array(NA).fill(-1), st = this.st, y = this.yard;
       for (let i = 0; i < NA; i++) if (!this.out[i] && held[i] < 0 && W[i] && !this.fixed) for (let k = 0; k < this.nb; k++) { const [d, x, z] = this.toBox(i, k); if (d < RADIUS + 0.06 && x * Math.cos(A[i]) + z * Math.sin(A[i]) > 0.35) touch[i] = k; }
       for (let k = 0; k < this.nb; k++) {
@@ -395,7 +396,7 @@ HS_PART(function (root) {
         for (let i = 0; i < NA; i++) if (!this.out[i] && held[i] === k) { X[i] += mx; Z[i] += mz; }
         let bad = false; for (let i = 0; i < NA && !bad; i++) if (!this.out[i]) { this.push(i); bad = !y.clear(X[i], Z[i], RADIUS - 0.08); }
         if (bad) { X.set(sx); Z.set(sz); this.bx[k] = bx; this.bz[k] = bz; y.setBox(k, bx, bz); continue; } // 누군가 끼면 안 움직임
-        const m = Math.hypot(mx, mz); if (H[0] && !(S[0] > H[0])) st.boxH += m; else { st.boxS += m; if (S[0] && !this.toDoor(k)) this.lock[k] = 0; }
+        const m = this.slid[k] = Math.hypot(mx, mz); if (H[0] && !(S[0] > H[0])) st.boxH += m; else { st.boxS += m; if (S[0] && !this.toDoor(k)) this.lock[k] = 0; }
         for (let i = 0; i < NA; i++) if (held[i] === k && W[i]) this.moved[i] = Math.min(1, m / W[i]);
       }
       for (let i = 0; i < NA; i++) {

@@ -40,5 +40,5 @@
       return { i, side, know, go, stop, hold, why, top, sure: all[top], say: top < 5 ? MOVES[top] + ' 가려고 해요' : '멈춰 있으려고 해요', idle: env.out[i] ? 'out' : side === 's' && env.hiding ? 'count' : '' };
     }
   };
-  Object.assign(HS, { NAMES, MOVES });
+  Object.assign(HS, { NAMES, MOVES, way });
 })(typeof globalThis !== 'undefined' ? globalThis : self);

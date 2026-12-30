@@ -69,7 +69,7 @@ test('토끼로 뛰면 누른 쪽으로 가고, 결과와 기록이 남는다', 
 test('토끼로 뛰다 잡히면 바로 결과가 나온다. 안 보이는 도깨비는 숨는다', async () => {
   const p = open(); await p.wait(100); click(p, 'beRabbit'); const e = p.app.env; e.t = e.hideSteps; e.x.set([-9, 9, -8, 0, 5]); e.z.set([-9.3, 9.3, 9.3, 9, 9]); e.memH.set([0, 0, 3, 9, 9.3, 0]); e.look();
   const o = p.app.overlay(); assert.equal(o.hide[0], true); assert.ok(o.ghosts[0] && o.ghosts[0].s); p.$('fog').checked = false; p.$('fog').dispatchEvent(new p.w.Event('change')); assert.equal(p.app.overlay().hide[0], false);
-  e.x[0] = e.x[2] + 0.7; e.z[0] = e.z[2]; await p.until(() => !p.$('result').hidden, 4000, '잡힘'); assert.match(p.$('resHead').textContent, /초 버텼어요/); assert.equal(p.app.play.over, true); assert.deepEqual(p.errors, []); p.close();
+  e.x[0] = e.x[2] + 0.35; e.z[0] = e.z[2]; await p.until(() => !p.$('result').hidden, 4000, '잡힘'); assert.match(p.$('resHead').textContent, /초 버텼어요/); assert.equal(p.app.play.over, true); assert.deepEqual(p.errors, []); p.close();
 });
 test('도깨비로 뛰고 화면을 끌어 움직인다. 배우는 AI와도 뛴다', async () => {
   const p = open(); await p.wait(100); click(p, 'fromZero'); assert.equal(p.$('level').value, 'live'); click(p, 'beGoblin'); assert.equal(p.app.mode, 'train'); const e = p.app.env; e.t = e.hideSteps; e.x[0] = 9; e.z[0] = 9.4; e.a[0] = Math.PI;
@@ -91,4 +91,20 @@ test('요새 놀이로 바꾸면 상자가 나오고, 밀고 막고, 돌아오�
   key(p, 'keydown', 'Space'); key(p, 'keydown', 'KeyD'); await p.until(() => e.bx[0] > -2.6, 6000, '상자를 문까지'); assert.equal(p.$('grab').getAttribute('aria-pressed'), 'true'); key(p, 'keyup', 'KeyD'); key(p, 'keyup', 'Space'); await p.until(() => e.lock[0] === 1, 2000, '받쳐 놓기'); assert.equal(p.$('pause').textContent, '멈춤');
   click(p, 'quit'); assert.equal(p.$('grab').hidden, true); click(p, 'fromZero'); await p.until(() => p.app.log.length >= 1, 30000, '첫 시험'); click(p, 'hold'); assert.ok(p.w.localStorage.getItem('ai-sullae-fort-v1')); assert.equal(p.w.localStorage.getItem('ai-sullae-v1'), null);
   click(p, 'g-classic'); assert.equal(p.app.env.nb, 0); assert.equal(p.app.rules.boxes, undefined); assert.equal(JSON.stringify(p.app.walls), JSON.stringify(H.DEFAULT_WALLS)); assert.equal(p.$('fromSave').hidden, true); click(p, 'gen6'); assert.match(p.$('who').textContent, /72,000판째/); await p.wait(500); assert.deepEqual(p.errors, []); p.close();
+});
+class FakeAudio { constructor() { FakeAudio.made.push(this); this.sampleRate = 22050; this.state = 'suspended'; this.destination = {}; this.played = 0; }
+  node(o) { return Object.assign({ connect() {} }, o); } createGain() { return this.node({ gain: { value: 1 } }); } createDynamicsCompressor() { return this.node(); } createBiquadFilter() { return this.node({ frequency: {} }); }
+  createPanner() { return this.node({ positionX: {}, positionY: {}, positionZ: {} }); } createBuffer(c, n) { const d = new Float32Array(n); return { getChannelData: () => d }; } createBufferSource() { return this.node({ playbackRate: {}, start: () => { this.played++; } }); }
+  resume() { this.state = 'running'; return Promise.resolve(); } suspend() { this.state = 'suspended'; return Promise.resolve(); } }
+FakeAudio.made = [];
+for (const webgl of [true, false]) test('밤 모드: 눈높이에서 돌고 걷고, 소리가 나고, 낮으로 돌아온다' + (webgl ? '' : ' (WebGL 없음)'), async () => {
+  const p = open({ webgl }); await p.wait(150); p.w.AudioContext = FakeAudio; click(p, 'night'); assert.equal(p.$('nightOpt').hidden, false); assert.equal(p.$('fogRow').hidden, true); p.$('earText').checked = true; click(p, 'beRabbit');
+  const e = p.app.env, me = 2, S = p.app.sound; assert.equal(p.app.play.night, true); assert.ok(p.$('stage').classList.contains('night')); assert.equal(p.$('mute').hidden, false); assert.equal(S.ctx.state, 'running');
+  e.x.set([5, 6, -8, 8, 8]); e.z.set([8, 8, 8.6, -8, -8]); e.a[me] = 0; key(p, 'keydown', 'ArrowUp');
+  if (webgl) { assert.equal(p.app.stage.nightMode, 'eye'); await p.until(() => e.x[me] > -6, 6000, '앞으로'); key(p, 'keyup', 'ArrowUp'); const a = e.a[me]; key(p, 'keydown', 'ArrowRight'); await p.until(() => e.a[me] > a + 0.6, 4000, '오른쪽으로 돌기'); key(p, 'keyup', 'ArrowRight'); assert.ok(Math.hypot(p.app.stage.cam.position.x - e.x[me], p.app.stage.cam.position.z - e.z[me]) < 0.6); assert.equal(p.app.stage.cast[me].g.visible, false); key(p, 'keydown', 'ArrowDown'); key(p, 'keyup', 'ArrowDown'); const b = e.a[me]; await p.until(() => Math.cos(e.a[me] - b) < -0.95, 4000, '뒤로 돌기'); }
+  else { await p.until(() => e.z[me] < 7.6, 6000, '위로'); key(p, 'keyup', 'ArrowUp'); assert.equal(p.app.stage.view.night, true); }
+  e.t = Math.max(e.t, e.hideSteps); e.x[0] = e.x[me] + 3; e.z[0] = e.z[me]; e.a[0] = 0; const n = S.ctx.played; await p.until(() => S.near > 0.2 && S.ctx.played > n + 2, 6000, '심장과 발소리'); assert.equal(p.$('heart').hidden, false);
+  click(p, 'mute'); assert.equal(p.w.localStorage.getItem('ai-sullae-mute'), '1'); assert.equal(S.out.gain.value, 0); if (webgl) { p.$('over').checked = true; p.$('over').dispatchEvent(new p.w.Event('change')); assert.equal(p.app.stage.nightMode, 'over'); await p.wait(200); }
+  e.x[0] = e.x[me] + 0.35; e.z[0] = e.z[me]; await p.until(() => !p.$('result').hidden, 6000, '결과'); assert.ok(JSON.parse(p.w.localStorage.getItem('ai-sullae-best-v1'))['h|693|night'] || Object.keys(JSON.parse(p.w.localStorage.getItem('ai-sullae-best-v1')))[0].endsWith('night')); click(p, 'quit'); assert.equal(p.$('stage').classList.contains('night'), false); assert.equal(S.ctx.state, 'suspended'); if (webgl) assert.equal(p.app.stage.cam.fov, 36);
+  await p.wait(200); assert.deepEqual(p.errors, []); p.close();
 });

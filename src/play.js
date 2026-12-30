@@ -11,12 +11,24 @@
     return k * 2 + (Math.abs(d) < 1.7 ? 1 : 0); // 거의 뒤로 돌 때는 제자리에서 먼저 돎
   };
 
+  // 눈높이(밤 모드)에서는 왼쪽, 오른쪽이 도는 것이고 위가 앞으로. 역시 같은 열 가지 행동만 씀
+  HS.drive = (pad, angle) => {
+    const K = Object.assign({}, pad.keys, pad.tap), t = pad.stick, x = t ? t.dx : 0, y = t ? t.dy : 0; const go = !!K.u || y < -18; let side = (K.r ? 1 : 0) - (K.l ? 1 : 0), fast = false; pad.tap = {};
+    if (Math.abs(x) > 22) { side = Math.sign(x); fast = Math.abs(x) > 60; }
+    if (K.d && !pad.back) { pad.back = true; pad.aim = angle + Math.PI; } if (!pad.keys.d) pad.back = false; // 아래: 뒤로 돌기
+    if (side) { pad.aim = null; pad.turning++; if (!t) fast = pad.turning > 3 && pad.turning % 2 === 0; return (side > 0 ? (fast ? 4 : 3) : (fast ? 0 : 1)) * 2 + (go ? 1 : 0); }
+    pad.turning = 0;
+    if (pad.aim !== null) { const d = turn(angle, pad.aim); if (Math.abs(d) < 0.1) pad.aim = null; else return (Math.abs(d) > 0.34 ? (d > 0 ? 4 : 0) : (d > 0 ? 3 : 1)) * 2 + (go && Math.abs(d) < 1.7 ? 1 : 0); }
+    return STAY + (go ? 1 : 0);
+  };
+
   // 키보드와 화면 끌기를 한 방향으로
   HS.Pad = class {
-    constructor() { this.keys = {}; this.stick = null; this.grab = false; }
+    constructor() { this.keys = {}; this.tap = {}; this.stick = null; this.grab = false; this.aim = null; this.turning = 0; this.back = false; }
     static code(c) { return { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' }[c]; }
-    key(code, down) { const k = HS.Pad.code(code); if (!k) return false; this.keys[k] = down; return true; }
-    clear() { this.keys = {}; this.stick = null; this.grab = false; }
+    // tap: 한 걸음(1/8초)보다 짧게 눌러도 놓치지 않게
+    key(code, down) { const k = HS.Pad.code(code); if (!k) return false; if (down && !this.keys[k]) this.tap[k] = true; this.keys[k] = down; return true; }
+    clear() { this.keys = {}; this.tap = {}; this.stick = null; this.grab = false; this.aim = null; this.turning = 0; this.back = false; }
     // 화면 기준 방향을 마당 기준 각도로 (az: 카메라가 도는 각도)
     want(az) {
       const K = this.keys; let x = (K.r ? 1 : 0) - (K.l ? 1 : 0), y = (K.u ? 1 : 0) - (K.d ? 1 : 0);
@@ -27,7 +39,7 @@
 
   HS.Records = class {
     constructor(store) { this.store = store; this.tag = ''; this.all = {}; try { const d = JSON.parse(store.getItem(KEY)); if (d && typeof d === 'object') this.all = d; } catch (e) { /* 기록이 없거나 못 읽음 */ } }
-    id(side, games, fog) { return this.tag + side + '|' + games + '|' + (fog ? 1 : 0); }
+    id(side, games, fog) { return this.tag + side + '|' + games + '|' + (fog === 2 ? 'night' : fog ? 1 : 0); }
     get(side, games, fog) { return this.all[this.id(side, games, fog)] || null; }
     // r: { win, sec, caught }. 새 기록이면 true
     add(side, games, fog, r) {

@@ -6,7 +6,7 @@
 <meta name="claude:search" content="브라우저에서 도깨비(술래) AI와 토끼(도망자) AI가 스스로 술래잡기를 배우는 3D 게임. 담장을 끌어 옮기거나 점수 규칙을 바꾸면 AI가 그 자리에서 다시 배웁니다. 직접 토끼나 도깨비가 되어 AI와 겨루고, 캐릭터를 눌러 신경망의 생각을 볼 수 있습니다. 요새 놀이에서는 토끼가 상자로 문을 막는 법을 스스로 배웁니다. 한옥 담장과 장독대가 있는 마당 미니어처 화면. AI hide and seek, reinforcement learning, self-play, PPO 시뮬레이션.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main id="stage" aria-label="3D 마당">
@@ -22,6 +22,8 @@
   <div id="tour" hidden><p id="tourText"></p><button id="tourSkip" type="button">그만 보기</button></div>
   <p id="say" aria-live="polite"></p>
   <p id="tower" hidden></p>
+  <span id="heart" aria-hidden="true" hidden>♥</span>
+  <p id="ear" hidden></p>
   <div id="wallbar" hidden>
     <span>고른 담장</span>
     <button id="wallTurn" type="button">돌리기</button>
@@ -33,6 +35,7 @@
     <button id="speed" type="button">1배속</button>
     <button id="camera" type="button">전체 보기</button>
     <button id="grab" type="button" aria-pressed="false" hidden>상자 잡기</button>
+    <button id="mute" type="button" aria-pressed="false" hidden>소리 끄기</button>
     <button id="quit" type="button" hidden>그만하기</button>
   </div>
   <div id="stick" hidden><i></i></div>
@@ -71,7 +74,17 @@
     <p class="note">AI 사이에 들어가서 같이 겨뤄요. 방향키나 WASD로 움직이고, 휴대폰에서는 마당을 끌면 그쪽으로 가요.</p>
     <p class="note" data-game="fort" hidden>스페이스를 누르고 있거나 "상자 잡기"를 켜면 앞에 있는 상자를 잡아요. 밀고 가다 놓으면 그 자리에 받쳐 둬요.</p>
     <div class="row"><label>상대와 친구 AI <select id="level"></select></label></div>
-    <label class="check"><input type="checkbox" id="fog" checked> 안 보이는 상대는 숨기기</label>
+    <div class="row" role="group" aria-label="낮과 밤">
+      <button id="day" type="button" aria-pressed="true">낮: 위에서 보기</button>
+      <button id="night" type="button" aria-pressed="false">밤: 눈높이로 보기</button>
+    </div>
+    <label class="check" id="fogRow"><input type="checkbox" id="fog" checked> 안 보이는 상대는 숨기기</label>
+    <div id="nightOpt" hidden>
+      <p class="note">손전등이 닿는 곳만 보여요. 왼쪽, 오른쪽은 돌기, 위는 앞으로, 아래는 뒤로 돌기예요. 이어폰을 끼면 발소리가 어느 쪽에서 나는지 들려요.</p>
+      <label class="check"><input type="checkbox" id="over"> 어지러우면 어깨 위에서 보기</label>
+      <label class="check"><input type="checkbox" id="earText"> 발소리 방향을 글자로도 보기</label>
+      <p class="note">심장 소리, 발소리, 새어 나오는 도깨비 불빛은 사람에게만 주는 힌트예요. AI는 듣지 못해요. 대신 AI 토끼는 어두워도 사방을 봐요.</p>
+    </div>
     <div class="row">
       <button id="beRabbit" type="button" class="main">토끼로 도망치기</button>
       <button id="beGoblin" type="button">도깨비로 잡기</button>
@@ -134,19 +147,20 @@
   </section>
 </aside>
 <div id="toast" role="status" hidden></div>
-<script src="vendor/three.min.js?v=3"></script>
-<script src="src/part.js?v=3"></script>
-<script src="src/kernel.js?v=3"></script>
-<script src="src/sim.js?v=3"></script>
-<script src="src/net.js?v=3"></script>
-<script src="src/worker.js?v=3"></script>
-<script src="src/render.js?v=3"></script>
-<script src="src/flat.js?v=3"></script>
-<script src="src/mind.js?v=3"></script>
-<script src="src/play.js?v=3"></script>
-<script src="data/brains.js?v=3"></script>
-<script src="data/fort.js?v=3"></script>
-<script src="src/gym.js?v=3"></script>
-<script src="src/app.js?v=3"></script>
+<script src="vendor/three.min.js?v=4"></script>
+<script src="src/part.js?v=4"></script>
+<script src="src/kernel.js?v=4"></script>
+<script src="src/sim.js?v=4"></script>
+<script src="src/net.js?v=4"></script>
+<script src="src/worker.js?v=4"></script>
+<script src="src/render.js?v=4"></script>
+<script src="src/flat.js?v=4"></script>
+<script src="src/mind.js?v=4"></script>
+<script src="src/play.js?v=4"></script>
+<script src="src/sound.js?v=4"></script>
+<script src="data/brains.js?v=4"></script>
+<script src="data/fort.js?v=4"></script>
+<script src="src/gym.js?v=4"></script>
+<script src="src/app.js?v=4"></script>
 </body>
 </html>
