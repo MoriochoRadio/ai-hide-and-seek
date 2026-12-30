@@ -8,7 +8,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 384px;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 384px;overflow:hidden;word-break:keep-all;overflow-wrap:break-word}
 h1,h2,h3,#clock,#phase{font-family:Jua,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-weight:400;line-height:1.1}
 h1{margin:0;font-size:clamp(28px,3.4vw,42px)}
 h2{margin:0 0 10px;font-size:24px}
@@ -22,6 +22,7 @@ p{margin:0}
 #who{margin-top:6px;font-weight:500;font-size:15px}
 #score{position:absolute;right:20px;top:20px;display:flex;align-items:center;gap:10px;background:var(--paper);padding:8px 16px;border-radius:16px}
 #clock{font-size:28px;min-width:2.3em;text-align:right;font-variant-numeric:tabular-nums}
+#clock,#phase{white-space:nowrap}
 #phase{font-size:17px}
 #lives{display:flex;gap:4px}
 #lives i{width:14px;height:22px;border-radius:7px 7px 6px 6px;background:var(--h)}
@@ -30,11 +31,12 @@ p{margin:0}
 #tour{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);width:min(520px,calc(100% - 40px));background:var(--pop);color:var(--popInk);border-radius:18px;padding:14px 14px 14px 20px;display:flex;gap:14px;align-items:center}
 #tour p{flex:1;font-weight:600}
 #tour button{background:#17202a;color:#fff;border-color:#17202a;flex:none}
+#score>*,#play>*,#wallbar>*{flex:none}
 #play,#wallbar{position:absolute;display:flex;gap:8px;align-items:center}
 #play{right:20px;bottom:20px}
 #wallbar{left:50%;top:92px;transform:translateX(-50%);background:var(--paper);padding:8px 8px 8px 16px;border-radius:16px;white-space:nowrap}
 #fail{position:absolute;inset:auto 24px 40%;background:var(--paper);padding:20px;border-radius:16px}
-button,select{font-family:inherit;font-size:15px;font-weight:500;line-height:1.25;color:var(--ink);background:var(--paper);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:8px 14px;cursor:pointer}
+button,select{font-family:inherit;font-size:15px;font-weight:500;line-height:1.25;color:var(--ink);background:var(--paper);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:8px 14px;cursor:pointer;white-space:nowrap}
 select{font-size:16px;width:100%;margin-top:4px}
 button:hover,select:hover{border-color:var(--ink)}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,#view:focus-visible{outline:3px solid var(--h);outline-offset:2px}
@@ -55,7 +57,7 @@ section+section{margin-top:28px;padding-top:24px;border-top:1px solid var(--line
 .bar{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1;font-variant-numeric:tabular-nums}
 .bar i{height:10px;border-radius:0 4px 4px 0;min-width:2px}
 .bar.s i{background:var(--s)}.bar.h i{background:var(--h)}
-#growNote{margin-top:10px}
+#growNote,#trainNote{margin-top:10px}
 #plot{position:relative}
 #chart{display:block;width:100%;height:210px;overflow:visible}
 #chart text{fill:var(--soft);font-size:13px}
@@ -76,7 +78,7 @@ details p{margin-top:8px}
 table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);font-weight:400}
 #presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
-#presets button{text-align:left;padding:10px 12px;display:block}
+#presets button{text-align:left;white-space:normal;padding:10px 12px;display:block}
 #presets b{display:block;font-weight:600}
 #presets span{font-size:13px;line-height:1.35;display:block;margin-top:3px;opacity:.85}
 .sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;margin-top:12px;font-size:14px}

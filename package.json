@@ -9,5 +9,5 @@
     "test:page": "xvfb-run -a node --test tests/page.test.cjs",
     "train": "node tools/train.cjs out 30 0.35"
   },
-  "devDependencies": { "@napi-rs/canvas": "*", "gl": "*", "jsdom": "*" }
+  "devDependencies": { "@napi-rs/canvas": "1.2.1", "gl": "8.1.6", "jsdom": "31.3.0" }
 }

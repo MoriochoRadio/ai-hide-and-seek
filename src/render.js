@@ -134,7 +134,7 @@
     function place(dt) {
       const k = Math.min(1, dt * 4), f = view.follow >= 0 ? cast[view.follow].g.position : null;
       fx += ((f ? f.x : view.tx) - fx) * k; fz += ((f ? f.z : view.tz) - fz) * k;
-      const fit = Math.max(1, 1.42 / cam.aspect), D = (f ? 15 : 40 * fit) * view.dist; fd += (D - fd) * (fd === 1 ? 1 : k);
+      const fit = Math.max(1, 1.42 / cam.aspect), D = (f ? 15 : 43 * fit) * view.dist; fd += (D - fd) * (fd === 1 ? 1 : k);
       const e = view.el; cam.position.set(fx + Math.sin(view.az) * Math.cos(e) * fd, Math.sin(e) * fd, fz + Math.cos(view.az) * Math.cos(e) * fd); cam.lookAt(fx, f ? 0.6 : -0.6, fz);
       cam.updateMatrixWorld();
     }

@@ -34,7 +34,7 @@
     exam() {
       if (this.busy || !this.coach.x || !this.dirty) return;
       this.busy = true; this.dirty = false; this.examAt = this.now.gs + this.now.gh;
-      this.coach.x.post({ cmd: 'exam', id: this.exId, s: this.now.s, h: this.now.h, refS: this.state.refS, refH: this.state.refH, walls: this.world.walls, rules: this.world.rules, games: 64, seed: 11 });
+      this.coach.x.post({ cmd: 'exam', id: this.exId, s: this.now.s, h: this.now.h, refS: this.state.refS, refH: this.state.refH, walls: this.world.walls, rules: this.world.rules, games: 96, seed: 11 });
     }
     hear(name, m) {
       if (!this.coach[name]) return;

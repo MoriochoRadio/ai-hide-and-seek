@@ -110,7 +110,7 @@
   const TOUR = [[0, 13, '갓 태어난 AI예요. 아무것도 몰라서 제자리를 돌고 벽에 박아요.'], [HS.BRAIN_MID, 17, null], [TOP, 99, null]];
   function tourGo(i) {
     const [g, sec, text] = TOUR[i]; tour = { i, stop: Math.round(sec / HS.DT) }; gs = gh = g; load('s', GENS[g].s); load('h', GENS[g].h); showGens(); newRound(); $('say').textContent = '';
-    $('tour').hidden = false; $('tourText').textContent = text || (g === TOP ? label(g) + ' AI예요. 도깨비 둘이 나눠서 몰고, 토끼는 담장을 끼고 돌아요.' : label(g) + ' AI예요. 보이는 토끼는 쫓아가지만, 토끼는 아직 서툴러요.');
+    $('tour').hidden = false; $('tourText').textContent = text || (g === TOP ? label(g) + ' AI예요. 도깨비 둘이 같이 몰아붙이고, 토끼는 담장 곁에 숨었다가 들키면 빠져나가요.' : label(g) + ' AI예요. 보이는 토끼는 쫓아가지만, 토끼는 아직 서툴러요.');
   }
   function tourNext() { if (tour && tour.i < TOUR.length - 1) tourGo(tour.i + 1); else { endTour(); newRound(); } }
   function endTour() { tour = null; $('tour').hidden = true; }
