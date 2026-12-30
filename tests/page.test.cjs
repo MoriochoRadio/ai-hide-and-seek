@@ -2,7 +2,7 @@ const test = require('node:test'), assert = require('node:assert'), open = requi
 const click = (p, id) => p.$(id).dispatchEvent(new p.w.MouseEvent('click', { bubbles: true }));
 
 test('열면 안내가 시작되고 3D가 그려진다', async () => {
-  const p = open(); await p.wait(1500);
+  const p = open(); await p.until(() => p.app.env.t > 3, 15000, '첫 걸음');
   assert.equal(p.$('tour').hidden, false); assert.match(p.$('tourText').textContent, /갓 태어난/); assert.match(p.$('clock').textContent, /초/);
   const b = p.pixels(); let on = 0; for (let i = 3; i < b.length; i += 4) if (b[i] > 0) on++; assert.ok(on > b.length / 4 * 0.2, '그려진 픽셀 ' + on);
   assert.ok(p.app.env.t > 3); click(p, 'tourSkip'); assert.equal(p.$('tour').hidden, true); assert.match(p.$('who').textContent, /72,000판째/);
