@@ -138,7 +138,7 @@
     const smokeM = [0, 1, 2].map(() => new T.MeshStandardMaterial({ color: col(0xe9e4f2), roughness: 1, transparent: true, opacity: 0.85, depthWrite: false })), smokes = smokeM.map((m, k) => { const g = new T.Group(), r = HS.rng(k + 5); for (let i = 0; i < 16; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * HS.CLOUD * 0.72, o = new T.Mesh(sphere, m), s = 0.6 + r() * 0.5; o.position.set(Math.cos(a) * d, 0.4 + r() * 1.3, Math.sin(a) * d); o.scale.setScalar(s); g.add(o); } g.visible = false; scene.add(g); return g; });
     function props(env, show, clock) {
       fakes.forEach((c, k) => { c.g.visible = env.trick && env.fake[k] === 1 && !(show && show.hideF[k]); if (!c.g.visible) return; c.g.position.set(env.fx[k], 0, env.fz[k]); c.g.rotation.y = -env.fa[k]; c.tag.visible = !(show && show.secret); c.ears.forEach((e, q) => { e.rotation.z = Math.sin(clock * 2 + k + q) * 0.05; }); });
-      smokes.forEach((g, k) => { g.visible = env.trick && env.ct[k] > 0; if (!g.visible) return; const t = env.ct[k], up = Math.min(1, (HS.CLOUD_T - t) * 2.5 + 0.2); g.position.set(env.cx[k], 0, env.cz[k]); g.scale.setScalar(up); g.rotation.y = clock * 0.25; smokeM[k].opacity = 0.85 * Math.min(1, t * 1.2); });
+      smokes.forEach((g, k) => { g.visible = env.trick && env.ct[k] > 0; if (!g.visible) return; const t = env.ct[k], up = Math.min(1, (HS.CLOUD_T - t) * 2.5 + 0.2); g.position.set(env.cx[k], 0, env.cz[k]); g.scale.setScalar(up); g.rotation.y = clock * 0.25; smokeM[k].opacity = 0.5 * Math.min(1, t * 1.2); });
     }
 
     // 술래가 실제로 볼 수 있는 땅을 부채꼴로

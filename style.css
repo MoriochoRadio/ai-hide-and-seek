@@ -113,7 +113,7 @@ th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);font-
 #habit{padding:2px 0 4px}
 .map{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:start;margin:10px 0}
 .map svg{width:132px;height:132px;display:block}
-.map .ground{fill:light-dark(#bfe3a0,#33513c)}.map .wall{fill:light-dark(#8a5a3b,#c49a78)}
+.map .ground{fill:light-dark(#ebc48c,#6b5a45)}.map .wall{fill:light-dark(#4a515e,#1d222d)}
 .map circle{fill:var(--s)}.map text{fill:#fff;font-size:1.7px;font-weight:700}
 .map ol{margin:0;padding-left:20px;font-size:15px}
 #dayName,#dayBest{font-weight:600}#dayBest{margin-top:8px}

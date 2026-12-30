@@ -251,7 +251,7 @@
   // 버릇을 외우는 도깨비와 겨룬 토끼 기록은 따로
   const tagOf = side => G.tag + (side === 'h' && habitOn() ? 'habit|' : '');
   function bestLine() {
-    drawHabit(); const v = $('level').value, fog = fogKey(); if (v === 'live') { $('best').textContent = '배우는 중인 AI는 계속 달라져서 기록을 남기지 않아요.'; return; } if (!plain()) { $('best').textContent = '기록은 처음 담장과 기본 규칙에서만 남아요.'; return; }
+    drawHabit(); if (play && play.day) { $('best').textContent = '오늘의 마당 기록은 아래에 따로 남아요.'; return; } const v = $('level').value, fog = fogKey(); if (v === 'live') { $('best').textContent = '배우는 중인 AI는 계속 달라져서 기록을 남기지 않아요.'; return; } if (!plain()) { $('best').textContent = '기록은 처음 담장과 기본 규칙에서만 남아요.'; return; }
     best.tag = tagOf('h'); const h = best.get('h', GENS[v].games, fog); best.tag = tagOf('s'); const g = best.get('s', GENS[v].games, fog), out = [];
     if (h) out.push('토끼로 가장 오래 버틴 시간 ' + sec1(h.best) + ' (' + h.n + '판 중 ' + h.wins + '번 끝까지)');
     if (g) out.push('도깨비로 ' + (g.best === null ? '한 판에 가장 많이 잡은 수 ' + g.most + '마리' : '셋 다 잡은 가장 빠른 시간 ' + sec1(g.best)) + ' (' + g.n + '판 중 ' + g.wins + '번 성공)');
@@ -271,7 +271,7 @@
   function setYard(w) { walls = w.map(q => q.slice()); env.ground = new HS.Yard(walls); if (stage) stage.setWalls(walls); }
   function playRound() { if (play.day) { play.dice = HS.rng(play.day.seed + 1); env.rand = HS.rng(play.day.seed); } play.trail = !play.day && play.side === 'h' && habitOn() ? new HS.Trail() : null; play.hunt = play.trail ? new HS.Hunt(habit.spots(G.tag), play.me - HS.NS) : null; play.alive = 0; play.caught = 0; play.over = false; play.plain = plain(); $('result').hidden = true; pad.clear(); setTimeout(tools); lights(play.night ? ($('over').checked ? 'over' : 'eye') : ''); newRound(); who(); say(play.night && !stage.flat && play.side === 'h' ? '도깨비가 세는 동안 숨으세요. 왼쪽, 오른쪽으로 돌고 위로 가요.' : play.side === 'h' ? env.nb ? '도깨비가 세는 동안 상자로 문을 막아 보세요.' : '도깨비가 세는 동안 멀리 숨으세요.' : '눈을 감고 ' + rules.hideTime + '초를 세는 중이에요. 세고 나면 움직일 수 있어요.', rules.hideTime); }
   function endPlay() {
-    if (!play) return; const o = play; play = null; pad.clear(); $('stick').hidden = $('result').hidden = $('quit').hidden = $('grab').hidden = $('sneak').hidden = $('useFake').hidden = $('useSmoke').hidden = true; $('speed').hidden = $('camera').hidden = false; speed = o.keepSpeed; lights(''); sound.stop(); $('mute').hidden = $('ear').hidden = true; if (o.day) setYard(G.walls);
+    if (!play) return; const o = play; play = null; pad.clear(); $('stick').hidden = $('result').hidden = $('quit').hidden = $('grab').hidden = $('sneak').hidden = $('useFake').hidden = $('useSmoke').hidden = true; $('speed').hidden = $('camera').hidden = false; speed = o.keepSpeed; lights(''); sound.stop(); $('mute').hidden = $('ear').hidden = true; if (o.day) { setYard(G.walls); bestLine(); }
     if (stage) Object.assign(stage.view, o.old, { play: false }); who();
   }
   function grabbed() { $('grab').setAttribute('aria-pressed', String(!!pad.grab)); $('sneak').setAttribute('aria-pressed', String(!!pad.sneak)); }

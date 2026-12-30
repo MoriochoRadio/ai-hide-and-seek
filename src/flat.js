@@ -46,7 +46,7 @@
       for (const w of waves) { w.t -= dt * 1.4; if (w.t > 0) { g.globalAlpha = w.t * (w.k > 1 ? 1 : 0.7); g.strokeStyle = '#fff'; g.lineWidth = 0.13 * S; dot(w.x, w.z, 0.5 + (1 - w.t) * (w.k > 1 ? 2.6 : 1.9)); g.stroke(); g.globalAlpha = 1; } }
       if (env.trick) for (let k = 0; k < HS.NH; k++) {
         if (env.fake[k] === 1 && !(show && show.hideF[k])) { person(env, HS.NS + k, { x: env.fx[k], z: env.fz[k], a: env.fa[k], fake: true }, false); if (!(show && show.secret)) { g.strokeStyle = '#ffd400'; g.lineWidth = 0.1 * S; dot(env.fx[k], env.fz[k], 0.75); g.stroke(); } }
-        if (env.ct[k] > 0) { g.globalAlpha = 0.92 * Math.min(1, env.ct[k] * 1.2); g.fillStyle = '#e9e4f2'; for (let q = 0; q < 7; q++) { const t = q * 0.9 + k; dot(env.cx[k] + Math.cos(t) * (q ? 0.95 : 0), env.cz[k] + Math.sin(t) * (q ? 0.95 : 0), 1); g.fill(); } g.globalAlpha = 1; }
+        if (env.ct[k] > 0) { g.globalAlpha = 0.5 * Math.min(1, env.ct[k] * 1.2); g.fillStyle = '#e9e4f2'; for (let q = 0; q < 7; q++) { const t = q * 0.9 + k; dot(env.cx[k] + Math.cos(t) * (q ? 0.95 : 0), env.cz[k] + Math.sin(t) * (q ? 0.95 : 0), 1); g.fill(); } g.globalAlpha = 1; }
       }
       if (view.night && show && show.me >= 0 && !env.done) { // 밤: 손전등이 닿는 곳과 발밑만 밝음
         const p = pos[show.me], shut = show.me < HS.NS && env.hiding, n = 120; g.fillStyle = 'rgba(4,8,20,.95)'; g.beginPath(); g.rect(-9, -9, W + 18, H + 18);
