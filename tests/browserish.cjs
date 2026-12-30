@@ -7,7 +7,7 @@ module.exports = function open(opt) {
   const o = Object.assign({ width: 640, height: 480, workers: true, webgl: true, store: {} }, opt), errors = [], vc = new VirtualConsole();
   vc.on('jsdomError', e => { if (!/Could not load link|Not implemented: navigation/.test(e.message)) errors.push(e.message + ' ' + (e.detail && e.detail.stack || '')); }); vc.on('error', (...a) => errors.push(a.join(' '))); vc.on('warn', (...a) => { if (!/EXT_|WEBGL_/.test(a.join(' '))) errors.push('warn ' + a.join(' ')); });
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/<link[^>]+stylesheet[^>]*>/g, '');
-  const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+  const srcs = [...html.matchAll(/<script src="([^"?]+)/g)].map(m => m[1]);
   const dom = new JSDOM(html.replace(/<script src="[^"]+"><\/script>/g, ''), { url: 'https://example.test/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc }), w = dom.window;
   const ctx = o.webgl ? gl(o.width, o.height, { preserveDrawingBuffer: true, antialias: true, alpha: true }) : null;
   w.HTMLCanvasElement.prototype.getContext = function (k) {

@@ -82,3 +82,5 @@ node tools/pack-brains.cjs out m0,m0.35,m1,m3,m6,m13,last m13 m1
 ## 내 컴퓨터에서 열기 (개발용, 선택)
 
 게임만 하실 때는 필요 없습니다. 코드를 고치면서 볼 때 `index.html`을 두 번 눌러 열거나, `npm start` 뒤 http://localhost:8080 으로 들어갑니다.
+
+`index.html`의 파일 이름 뒤 `?v=숫자`는 새로 올렸을 때 브라우저가 옛 파일을 쓰지 않게 하는 표시입니다. 파일을 고쳐 올릴 때 숫자를 하나 올리세요.
