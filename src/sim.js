@@ -20,6 +20,12 @@ HS_PART(function (root) {
   const OBS_S = SELF + OPP * NH + MATE * (NS - 1) + 8;
   const OBS_H = SELF + OPP * NS + MATE * (NH - 1);
 
+  // 관찰값에서 무엇이 어디에 들어 있는지 [시작, 끝)
+  const LAYOUT = side => {
+    const n = side === 's' ? NH : NS, m = (side === 's' ? NS : NH) - 1, a = SELF, b = a + OPP * n, c = b + MATE * m;
+    return { rays: [0, RAYS], self: [RAYS, SELF], opp: [a, b], mate: [b, c], stale: side === 's' ? [c, c + 8] : null, opps: n, oppSize: OPP };
+  };
+
   // 처음 배치. [x, z, 가로, 세로]
   const DEFAULT_WALLS = [
     [-5.5, -6, 5, 0.8], [-3.4, -3.8, 0.8, 3.6],
@@ -370,7 +376,7 @@ HS_PART(function (root) {
   }
 
   root.HS = Object.assign(root.HS || {}, {
-    ARENA, HALF, RADIUS, CATCH, DT, NS, NH, NA, RAYS, VIEW, HALF_FOV, ACTIONS, OBS_S, OBS_H,
+    ARENA, HALF, RADIUS, CATCH, DT, NS, NH, NA, RAYS, RAY_MAX, VIEW, HALF_FOV, TURNS, ACTIONS, LAYOUT, OBS_S, OBS_H,
     DEFAULT_WALLS, DEFAULT_RULES, Yard, Env, rng, shuffleWalls
   });
 });

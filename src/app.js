@@ -23,18 +23,20 @@
 
   // ---------- 상태 ----------
   let walls = HS.DEFAULT_WALLS.map(w => w.slice()), rules = Object.assign({}, HS.DEFAULT_RULES);
-  let mode = 'look', gs = TOP, gh = TOP, live = null, log = [], marks = [], paused = false, speed = 1, tour = null, rate = [], bump = null, sel = -1, savedAt = 0;
+  let mode = 'look', gs = TOP, gh = TOP, live = null, log = [], marks = [], paused = false, speed = 1, tour = null, rate = [], bump = null, sel = -1, savedAt = 0, play = null; const mind = { i: -1, n: 0, data: null, box: new HS.Mind() };
   const heap = new HS.Heap(2), B = { s: new HS.Brain(heap, 's', HS.NS), h: new HS.Brain(heap, 'h', HS.NH) }, rand = HS.rng((Date.now() % 1e9) | 0);
   const env = new HS.Env(new HS.Yard(walls), rules, (Date.now() % 1e9) | 0), act = new Int32Array(HS.NA);
   const prev = { x: env.x.slice(), z: env.z.slice(), a: env.a.slice() };
-  const load = (side, w) => B[side].net.set(w);
+  const load = (side, w) => { B[side].net.set(w); mind.box.set(side, w); };
   load('s', GENS[gs].s); load('h', GENS[gh].h);
 
   // ---------- 화면 ----------
   let stage = null;
-  try { stage = HS.makeStage($('view'), HS.STAGE_OPT); } catch (e) {
-    $('fail').hidden = false; $('fail').textContent = '이 브라우저에서는 3D 화면(WebGL)을 켤 수 없어요. 크롬이나 엣지 최신판에서 열어 주세요.';
-    if (root.console) root.console.warn('WebGL', e && e.message);
+  const can3D = () => { const c = doc.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); };
+  try { if (!can3D()) throw new Error('WebGL 없음'); stage = HS.makeStage($('view'), HS.STAGE_OPT); } catch (e) {
+    $('fail').hidden = false;
+    try { stage = HS.makeFlat($('view')); $('fail').textContent = '이 브라우저가 3D(WebGL)를 켜지 못해서 위에서 본 평면으로 보여 드려요.'; }
+    catch (e2) { $('fail').textContent = '이 브라우저에서는 그림을 켤 수 없어요. 크롬이나 엣지 최신판에서 열어 주세요.'; }
   }
   if (stage) stage.setWalls(walls);
   const canvas = $('view');
@@ -55,10 +57,11 @@
     for (let q = 0; q < HS.NS; q++) env.observe(q, F, B.s.x + q * B.s.I); for (let q = 0; q < HS.NH; q++) env.observe(HS.NS + q, F, B.h.x + q * B.h.I);
     B.s.run(HS.NS); B.h.run(HS.NH);
     for (let q = 0; q < HS.NS; q++) act[q] = B.s.pick(q, rand); for (let q = 0; q < HS.NH; q++) act[HS.NS + q] = B.h.pick(q, rand);
+    if (play) act[play.me] = HS.steer(env.a[play.me], pad.want(stage ? stage.view.az : 0));
   }
   function stepOnce() {
     prev.x.set(env.x); prev.z.set(env.z); prev.a.set(env.a);
-    if (env.done) { endWait -= HS.DT; if (endWait <= 0) { if (tour) tourNext(); else newRound(); } return; }
+    if (env.done) { if (play) return; endWait -= HS.DT; if (endWait <= 0) { if (tour) tourNext(); else newRound(); } return; }
     const was = env.hiding; think(); env.step(act); if (stage) stage.onStep(env);
     if (was && !env.hiding) say('다 셌어요. 도깨비가 찾으러 나서요.');
     for (const e of env.events) {
@@ -67,6 +70,8 @@
       else say('땡! 친구가 얼어 있던 토끼를 풀어 줬어요.');
     }
     if (env.done) { endWait = 2.4; const sec = Math.round((env.t - env.hideSteps) * HS.DT); say(env.win === 's' ? '도깨비 승리. ' + sec + '초 만에 다 잡았어요.' : '토끼 승리. ' + env.st.left + '마리가 끝까지 버텼어요.', 4); }
+    if (play) playStep();
+    if (mind.i >= 0 && ++mind.n % 2 === 0) showMind();
     if (tour && env.t >= tour.stop && !env.done) tourNext();
   }
   let last = 0, acc = 0, clock = 0;
@@ -77,7 +82,7 @@
       acc += dt * speed; clock += dt; if (sayT > 0) { sayT -= dt; if (sayT <= 0) $('say').textContent = ''; }
       let n = 0; while (acc >= HS.DT && n++ < 8) { acc -= HS.DT; stepOnce(); } if (n >= 8) acc = 0;
     }
-    if (stage) stage.draw(env, prev, Math.min(1, acc / HS.DT), paused ? 0.001 : dt * Math.min(speed, 2), clock);
+    if (stage) stage.draw(env, prev, Math.min(1, acc / HS.DT), paused ? 0.001 : dt * Math.min(speed, 2), clock, overlay());
     hud();
   }
   let hudKey = '';
@@ -89,6 +94,7 @@
     $('lives').setAttribute('aria-label', '남은 토끼 ' + (HS.NH - env.out.reduce((a, b) => a + b, 0)) + '마리');
   }
   function who() {
+    if (play) { $('who').textContent = '나는 ' + HS.NAMES[play.me] + ', 나머지는 ' + (mode === 'train' ? '지금 배우는 AI' : label(gs) + (gs ? ' AI' : ' AI')); return; }
     if (mode === 'train') $('who').textContent = (gym.running ? '지금 배우는 중' : '연습을 멈췄어요') + ', ' + num(live.gs + live.gh) + '판째 AI';
     else $('who').textContent = gs === gh ? '미리 훈련해 둔 AI, ' + label(gs) : '미리 훈련해 둔 AI. 도깨비 ' + label(gs) + ', 토끼 ' + label(gh);
   }
@@ -102,7 +108,7 @@
     GENS.forEach((g, i) => $('gen' + i).setAttribute('aria-pressed', String(mode === 'look' && gs === i && gh === i)));
     $('genS').value = gs; $('genH').value = gh; who();
   }
-  function setGen(a, b) { toLook(); gs = a; gh = b; load('s', GENS[a].s); load('h', GENS[b].h); showGens(); newRound(); }
+  function setGen(a, b) { endPlay(); toLook(); gs = a; gh = b; load('s', GENS[a].s); load('h', GENS[b].h); showGens(); newRound(); }
   $('gens').onclick = e => { const b = e.target.closest('button'); if (b) { endTour(); setGen(+b.dataset.i, +b.dataset.i); } };
   $('genS').onchange = () => { endTour(); setGen(+$('genS').value, gh); }; $('genH').onchange = () => { endTour(); setGen(gs, +$('genH').value); };
 
@@ -139,7 +145,7 @@
   }
   function table() { const p = log.length > 8 ? log.filter((_, i) => i === 0 || i === log.length - 1 || i % Math.ceil(log.length / 7) === 0) : log; $('rows').innerHTML = p.map(q => '<tr><td>' + num(q.x) + '</td><td>' + pct(q.s) + '</td><td>' + pct(q.h) + '</td></tr>').join(''); }
   function train(start) {
-    endTour(); mode = 'train'; live = start; live.shown = 0; log = []; marks = []; rate = []; bump = null; load('s', live.s); load('h', live.h);
+    endTour(); endPlay(); mode = 'train'; live = start; live.shown = 0; log = []; marks = []; rate = []; bump = null; load('s', live.s); load('h', live.h);
     gym.start({ s: live.s, h: live.h, sv: live.sv, hv: live.hv, gs: live.gs, gh: live.gh, walls, rules, refS: GENS[REF].s, refH: GENS[REF].h, seed: 1 + ((Math.random() * 1e6) | 0) });
     panels(); numbers(); drawChart(); table(); newRound();
   }
@@ -150,7 +156,7 @@
   function toLook() { if (mode === 'look') return; save(); gym.stop(); mode = 'look'; panels(); }
   function panels() {
     const t = mode === 'train'; $('gens').hidden = $('mix').hidden = t; $('live').hidden = !t; $('hold').hidden = $('toLook').hidden = !t; $('fromNow').hidden = t; $('fromSave').hidden = t || !saved();
-    $('hold').textContent = gym.running ? '연습 멈추기' : '연습 계속하기';
+    levels(); $('hold').textContent = gym.running ? '연습 멈추기' : '연습 계속하기';
     $('growTitle').textContent = t ? '지금 배우는 중' : '얼마나 배웠을까요';
     $('growNote').textContent = t ? '늘 똑같은 상대(' + label(REF) + ')와 붙여서 잰 성적이에요. 점선은 규칙이나 담장이 바뀐 때예요.' : '제가 미리 훈련해 둔 AI예요. 늘 똑같은 상대(' + label(REF) + ')와 붙여서 쟀어요. 눌러 보면 그때의 AI가 나와요.';
     showGens();
@@ -174,7 +180,7 @@
 
   // ---------- 방해하기 ----------
   function changed(what) { // 바뀐 마당과 규칙으로 바로 다시 배우기 시작
-    endTour(); walls = walls.map(w => w.slice());
+    endTour(); bestLine(); walls = walls.map(w => w.slice());
     if (mode !== 'train') { train(current()); toast(what + '. 지금 AI가 여기서 다시 배우기 시작해요.'); }
     else { gym.setWorld(walls, Object.assign({}, rules)); if (!gym.running) gym.resume(); marks.push({ x: live.gs + live.gh, t: what }); panels(); drawChart(); toast(what + '. AI가 다시 적응하는 중이에요.'); }
   }
@@ -201,21 +207,104 @@
   $('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; const p = PRESETS[+b.dataset.i]; setRules(Object.assign({}, HS.DEFAULT_RULES, p[2]), '규칙: ' + p[0]); };
   SLIDERS.forEach(s => { const el = $('r-' + s[0]); el.oninput = () => { $('o-' + s[0]).textContent = el.value; }; el.onchange = () => setRules({ [s[0]]: +el.value }, s[1].split('(')[0].trim() + ' ' + el.value); });
 
+  // ---------- 직접 뛰기 ----------
+  let store = null; try { store = root.localStorage; } catch (e) { /* 저장소를 못 쓰는 곳 */ }
+  const pad = new HS.Pad(), best = new HS.Records(store), sec1 = v => (Math.round(v * 10) / 10).toFixed(1).replace('.0', '') + '초';
+  const plain = () => JSON.stringify(walls) === JSON.stringify(HS.DEFAULT_WALLS) && Object.keys(HS.DEFAULT_RULES).every(k => rules[k] === HS.DEFAULT_RULES[k]);
+  const HARD = ['아주 쉬움', '쉬움', '보통', '보통', '어려움', '어려움', '아주 어려움'];
+  function levels() {
+    const t = mode === 'train', keep = t && !levels.train ? 'live' : $('level').value; levels.train = t;
+    $('level').innerHTML = (t ? '<option value="live">지금 배우는 AI</option>' : '') + GENS.map((g, i) => '<option value="' + i + '">' + HARD[i] + ' (' + label(i) + ')</option>').join('');
+    $('level').value = t && (keep === '' || keep === 'live') ? 'live' : keep === '' || keep === 'live' ? '1' : keep; bestLine();
+  }
+  function bestLine() {
+    const v = $('level').value, fog = $('fog').checked; if (v === 'live') { $('best').textContent = '배우는 중인 AI는 계속 달라져서 기록을 남기지 않아요.'; return; } if (!plain()) { $('best').textContent = '기록은 처음 담장과 기본 규칙에서만 남아요.'; return; }
+    const h = best.get('h', GENS[v].games, fog), g = best.get('s', GENS[v].games, fog), out = [];
+    if (h) out.push('토끼로 가장 오래 버틴 시간 ' + sec1(h.best) + ' (' + h.n + '판 중 ' + h.wins + '번 끝까지)');
+    if (g) out.push('도깨비로 ' + (g.best === null ? '한 판에 가장 많이 잡은 수 ' + g.most + '마리' : '셋 다 잡은 가장 빠른 시간 ' + sec1(g.best)) + ' (' + g.n + '판 중 ' + g.wins + '번 성공)');
+    $('best').textContent = out.length ? '내 기록: ' + out.join('. ') + '.' : '이 단계에는 아직 내 기록이 없어요.';
+  }
+  function join(side) {
+    const v = $('level').value; endTour();
+    if (v !== 'live') { if (mode === 'train' || gs !== +v || gh !== +v) setGen(+v, +v); } endPlay(); pick(-1);
+    const old = stage ? { az: stage.view.az, el: stage.view.el, dist: stage.view.dist, follow: stage.view.follow } : null;
+    play = { side, me: side === 's' ? 0 : HS.NS, level: v, fog: $('fog').checked, old, alive: 0, caught: 0, over: false, keepSpeed: speed };
+    speed = 1; pad.clear(); if (paused) $('pause').click();
+    if (stage) Object.assign(stage.view, { az: 0, el: 1.02, dist: 1, follow: play.me, play: true });
+    $('speed').hidden = $('camera').hidden = true; $('quit').hidden = false; $('result').hidden = true;
+    if (canvas.focus) canvas.focus({ preventScroll: true }); if ($('stage').scrollIntoView) $('stage').scrollIntoView({ block: 'nearest' }); playRound();
+  }
+  function playRound() { play.alive = 0; play.caught = 0; play.over = false; play.plain = plain(); $('result').hidden = true; newRound(); who(); say(play.side === 'h' ? '도깨비가 세는 동안 멀리 숨으세요.' : '눈을 감고 ' + rules.hideTime + '초를 세는 중이에요. 세고 나면 움직일 수 있어요.', rules.hideTime); }
+  function endPlay() {
+    if (!play) return; const o = play; play = null; pad.clear(); $('stick').hidden = $('result').hidden = $('quit').hidden = true; $('speed').hidden = $('camera').hidden = false; speed = o.keepSpeed;
+    if (stage) Object.assign(stage.view, o.old, { play: false }); who();
+  }
+  function playStep() {
+    for (const e of env.events) if (e.type === 'catch' && play.side === 's' && e.s === play.me) play.caught++;
+    const h = play.me - HS.NS, out = play.side === 'h' && env.out[play.me];
+    if (play.side === 'h' && !env.hiding && !out && !env.done) play.alive += HS.DT;
+    if (!play.over && (env.done || (out && !rules.thaw))) finish();
+    else if (out && env.events.some(e => e.type === 'catch' && e.h === h)) say('얼었어요. 친구가 와서 건드려 주면 풀려나요.', 4);
+  }
+  function finish() {
+    play.over = true; const s = play.side === 's', left = HS.NH - env.out.reduce((a, b) => a + b, 0), win = s ? left === 0 : !env.out[play.me], sec = s ? (env.t - env.hideSteps) * HS.DT : Math.min(rules.roundTime, win ? rules.roundTime : play.alive), team = HS.NH - left;
+    const log = play.level !== 'live' && play.plain && plain(), prevBest = log && best.get(play.side, GENS[play.level].games, play.fog), had = prevBest ? prevBest.best : null, fresh = log && best.add(play.side, GENS[play.level].games, play.fog, { win, sec, caught: team });
+    $('resHead').textContent = s ? (win ? sec1(sec) + ' 만에 다 잡았어요' : left + '마리를 놓쳤어요') : win ? '끝까지 버텼어요' : sec1(sec) + ' 버텼어요';
+    const t = []; if (s) t.push('내가 ' + play.caught + '마리, 친구가 ' + (team - play.caught) + '마리 잡았어요.'); else if (!win) t.push(rules.roundTime + '초를 버티면 이겨요.');
+    if (fresh) t.push(had ? '새 기록이에요. 지난 기록은 ' + sec1(had) + '였어요.' : '첫 기록으로 남겼어요.'); else if (had) t.push('내 최고 기록은 ' + sec1(had) + '예요.');
+    if (win && play.level !== 'live' && +play.level < TOP) t.push('다음 단계 AI에도 도전해 보세요.'); $('resText').textContent = t.join(' '); $('result').hidden = false; pad.clear(); $('stick').hidden = true; bestLine();
+  }
+  $('beRabbit').onclick = () => join('h'); $('beGoblin').onclick = () => join('s'); $('again').onclick = () => { if (play) playRound(); }; $('leave').onclick = $('quit').onclick = () => { endPlay(); newRound(); };
+  $('level').onchange = bestLine; $('fog').onchange = () => { if (play) play.fog = $('fog').checked; bestLine(); };
+  const typing = e => { const t = e.target; return t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName || ''); };
+  root.addEventListener('keydown', e => { if (!play || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; if (!$('result').hidden) return; if (pad.key(e.code, true)) e.preventDefault(); });
+  root.addEventListener('keyup', e => { pad.key(e.code, false); }); root.addEventListener('blur', () => pad.clear());
+
+  // 화면에 얹는 표시: 나, 고른 머릿속, 숨길 상대, 마지막으로 본 자리
+  const show = { me: -1, mind: null, hide: [false, false, false, false, false], ghosts: [null, null, null] };
+  function overlay() {
+    show.me = play ? play.me : -1; show.mind = mind.i >= 0 ? mind.data : null; show.hide.fill(false); show.ghosts.fill(null);
+    const fog = play && play.fog && !env.done && !env.out[play.me], who1 = fog ? play.me : mind.i; if (who1 < 0) return show;
+    const s = who1 < HS.NS, off = s ? HS.NS : 0, n = s ? HS.NH : HS.NS, mem = s ? env.memS : env.memH;
+    for (let k = 0; k < n; k++) { if (env.out[off + k] || mem[k * 3 + 2] === 0) continue; if (fog) show.hide[off + k] = true; if (!(s && env.hiding)) show.ghosts[k] = { x: mem[k * 3], z: mem[k * 3 + 1], age: mem[k * 3 + 2], s: !s }; }
+    return show;
+  }
+
+  // ---------- 머릿속 보기 ----------
+  $('heads').innerHTML = HS.NAMES.map((n, i) => '<button type="button" id="head' + i + '" data-i="' + i + '" aria-pressed="false">' + n + '</button>').join('');
+  const row = (n, v, top) => '<div class="pr' + (top ? ' top' : '') + '"><span>' + n + '</span><span><i style="width:' + Math.round(v * 100) + '%"></i></span><b>' + pct(v) + '</b></div>';
+  function look(i) {
+    mind.i = i; mind.data = null; for (let k = 0; k < HS.NA; k++) $('head' + k).setAttribute('aria-pressed', String(k === i)); $('brain').hidden = i < 0; if (i >= 0) showMind();
+  }
+  function showMind() {
+    const d = mind.data = mind.box.read(env, mind.i), mine = play && play.me === mind.i, stageName = mode === 'train' ? '지금 배우는 AI' : label(mind.i < HS.NS ? gs : gh) + ' AI';
+    $('mWho').textContent = HS.NAMES[mind.i] + (mine ? ' (나). ' + stageName + '라면 이렇게 해요' : ', ' + stageName);
+    const how = d.sure > 0.8 ? '거의 마음을 정했어요' : d.sure > 0.5 ? '이쪽으로 기울었어요' : '아직 여러 길을 저울질해요';
+    $('mSay').textContent = d.idle === 'out' ? '잡혀서 쉬고 있어요.' : d.idle === 'count' ? '눈을 감고 세는 중이라 움직이지 않아요.' : d.say + '. 확신 ' + pct(d.sure) + ', ' + how + '.';
+    $('mKnow').innerHTML = d.idle === 'out' ? '' : d.know.map(t => '<li>' + t + '</li>').join('');
+    const off = !!d.idle; $('mGo').innerHTML = HS.MOVES.map((n, k) => row(n, off ? 0 : d.go[k], !off && d.top === k)).join('') + row('멈춰 있기', off ? 0 : d.stop, !off && d.top === 5);
+    $('mWhy').innerHTML = d.why.map((w, k) => row(w.name, off ? 0 : w.v, !off && k === 0)).join('');
+  }
+  $('heads').onclick = e => { const b = e.target.closest('button'); if (b) look(+b.dataset.i === mind.i ? -1 : +b.dataset.i); };
+
   // ---------- 마우스와 손가락 ----------
   const ptr = new Map(); let drag = null, pinch = 0;
   const at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   canvas.addEventListener('pointerdown', e => {
     if (!stage) return; const [x, y] = at(e); ptr.set(e.pointerId, [x, y]); try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* 괜찮음 */ }
-    if (ptr.size === 2) { const p = [...ptr.values()]; pinch = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (drag && drag.wall >= 0) { stage.setWalls(walls); stage.select(sel); env.yard = new HS.Yard(walls); } drag = null; return; }
+    if (ptr.size === 2 && !play) { const p = [...ptr.values()]; pinch = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (drag && drag.wall >= 0) { stage.setWalls(walls); stage.select(sel); env.yard = new HS.Yard(walls); } drag = null; return; }
     if (ptr.size > 2) return;
+    if (play) { if (e.pointerType === 'touch' || e.pointerType === 'pen') { if ($('result').hidden) { pad.stick = { x, y, dx: 0, dy: 0, id: e.pointerId }; stickAt(); } return; } drag = { wall: -1, x, y, far: 0, cast: -1 }; return; }
+    const c = stage.pickCast(x, y, e.pointerType === 'touch' ? 38 : 28); if (c >= 0) { drag = { wall: -1, x, y, far: 0, cast: c }; return; }
     const w = stage.pickWall(x, y), g = stage.ground(x, y);
     if (w >= 0 && g) { pick(w); drag = { wall: w, dx: walls[w][0] - g[0], dz: walls[w][1] - g[1], next: null }; } else drag = { wall: -1, x, y, far: 0 };
   });
   canvas.addEventListener('pointermove', e => {
     if (!stage) return; const [x, y] = at(e);
-    if (!ptr.has(e.pointerId)) { canvas.classList.toggle('onwall', stage.pickWall(x, y) >= 0); return; }
+    if (pad.stick && pad.stick.id === e.pointerId) { pad.stick.dx = x - pad.stick.x; pad.stick.dy = y - pad.stick.y; stickAt(); return; }
+    if (!ptr.has(e.pointerId)) { const c = !play && stage.pickCast(x, y, 28) >= 0; canvas.classList.toggle('onwall', !play && !c && stage.pickWall(x, y) >= 0); canvas.classList.toggle('oncast', c); return; }
     ptr.set(e.pointerId, [x, y]);
-    if (ptr.size === 2) { const p = [...ptr.values()], d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (pinch > 0 && d > 0) zoom(pinch / d); pinch = d; return; }
+    if (ptr.size === 2 && !play) { const p = [...ptr.values()], d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]); if (pinch > 0 && d > 0) zoom(pinch / d); pinch = d; return; }
     if (!drag) return;
     if (drag.wall >= 0) {
       const g = stage.ground(x, y); if (!g) return; const o = walls[drag.wall], w = keep([Math.round((g[0] + drag.dx) * 4) / 4, Math.round((g[1] + drag.dz) * 4) / 4, o[2], o[3]]);
@@ -223,14 +312,15 @@
       drag.next = walls.map((q, i) => i === drag.wall ? w : q.slice()); stage.setWalls(drag.next); stage.select(sel); env.yard = new HS.Yard(drag.next);
     } else { drag.far += Math.abs(x - drag.x) + Math.abs(y - drag.y); stage.view.az -= (x - drag.x) * 0.006; stage.view.el = Math.max(0.28, Math.min(1.5, stage.view.el + (y - drag.y) * 0.005)); drag.x = x; drag.y = y; }
   });
-  const up = e => { ptr.delete(e.pointerId); if (!drag) return; const d = drag; drag = null; if (d.wall >= 0) { if (d.next) commit(d.next, '담장을 옮겼어요'); } else if (d.far < 6) pick(-1); };
+  const stickAt = () => { const t = pad.stick, el = $('stick'); el.hidden = !t; if (!t) return; el.style.left = t.x + 'px'; el.style.top = t.y + 'px'; const r = Math.hypot(t.dx, t.dy), k = r > 44 ? 44 / r : 1; el.firstElementChild.style.transform = 'translate(' + t.dx * k + 'px,' + t.dy * k + 'px)'; };
+  const up = e => { ptr.delete(e.pointerId); if (pad.stick && pad.stick.id === e.pointerId) { pad.stick = null; stickAt(); return; } if (!drag) return; const d = drag; drag = null; if (d.wall >= 0) { if (d.next) commit(d.next, '담장을 옮겼어요'); } else if (d.far < 8) { if (d.cast >= 0) look(d.cast === mind.i ? -1 : d.cast); else { pick(-1); if (!play) look(-1); } } };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   const zoom = k => { stage.view.dist = Math.max(0.35, Math.min(1.6, stage.view.dist * k)); };
   canvas.addEventListener('wheel', e => { if (!stage) return; e.preventDefault(); zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); }, { passive: false });
   canvas.addEventListener('keydown', e => {
-    if (!stage) return; const v = stage.view; let hit = true;
+    if (!stage || (play && HS.Pad.code(e.code))) return; const v = stage.view; let hit = true;
     if (e.key === 'ArrowLeft') v.az += 0.12; else if (e.key === 'ArrowRight') v.az -= 0.12; else if (e.key === 'ArrowUp') v.el = Math.min(1.5, v.el + 0.08); else if (e.key === 'ArrowDown') v.el = Math.max(0.28, v.el - 0.08);
-    else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else if (e.key === ' ') $('pause').click(); else if (e.key === 'r' || e.key === 'R') $('wallTurn').click(); else if (e.key === 'Delete') $('wallDel').click(); else if (e.key === 'Escape') pick(-1); else hit = false;
+    else if (e.key === '+' || e.key === '=') zoom(0.9); else if (e.key === '-') zoom(1.1); else if (e.key === ' ') { if (play && !$('result').hidden) $('again').click(); else $('pause').click(); } else if (e.code === 'KeyR') $('wallTurn').click(); else if (e.key === 'Delete') $('wallDel').click(); else if (e.key === 'Escape') pick(-1); else hit = false;
     if (hit) e.preventDefault();
   });
 
@@ -265,5 +355,5 @@
   showRules(); panels(); fit(); if (root.ResizeObserver) { const ro = new root.ResizeObserver(fit); ro.observe($('stage')); ro.observe($('panel')); } else root.addEventListener('resize', fit);
   root.addEventListener('pagehide', () => { if (mode === 'train') save(); });
   tourGo(0); root.requestAnimationFrame(t => { last = t; frame(t); });
-  HS.app = { get mode() { return mode; }, get log() { return log; }, get walls() { return walls; }, rules, env, gym, stage, get live() { return live; }, get tour() { return tour; }, get marks() { return marks; } };
+  HS.app = { get mode() { return mode; }, get log() { return log; }, get walls() { return walls; }, rules, env, gym, stage, get live() { return live; }, get tour() { return tour; }, get marks() { return marks; }, get play() { return play; }, pad, mind, best, overlay };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

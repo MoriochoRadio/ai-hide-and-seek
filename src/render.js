@@ -122,6 +122,24 @@
 
     // 술래가 실제로 볼 수 있는 땅을 부채꼴로
     const FAN = 48, fans = [0, 1].map(() => { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array((FAN + 2) * 3), 3)); const ix = []; for (let i = 0; i < FAN; i++) ix.push(0, i + 2, i + 1); geo.setIndex(ix); const m = new T.Mesh(geo, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })); m.frustumCulled = false; scene.add(m); return m; });
+    // 머릿속 표시: 고른 캐릭터의 고리, 갈 방향 화살표, 벽을 재는 더듬이, 기억 속 위치
+    const line = new T.BufferGeometry(); line.setAttribute('position', new T.BufferAttribute(new Float32Array(HS.RAYS * 6), 3)); const feel = new T.LineSegments(line, new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })); feel.frustumCulled = false; feel.visible = false; scene.add(feel);
+    const flat = (g, c, o) => { const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col(c), transparent: true, opacity: o, depthWrite: false, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m; };
+    const ringG = new T.RingGeometry(0.72, 0.9, 32), halo = flat(ringG, 0xffffff, 0.95), ghosts = [0, 1, 2].map(() => { const g = flat(new T.CircleGeometry(0.62, 28), 0xffffff, 0.4), r = flat(ringG, 0xffffff, 0.8); return [g, r]; });
+    const arrowS = new T.Shape(); arrowS.moveTo(0, -0.16); arrowS.lineTo(0.72, -0.16); arrowS.lineTo(0.72, -0.36); arrowS.lineTo(1, 0); arrowS.lineTo(0.72, 0.36); arrowS.lineTo(0.72, 0.16); arrowS.lineTo(0, 0.16);
+    const arrowG = new T.ShapeGeometry(arrowS); arrowG.rotateX(-Math.PI / 2); const arrows = HS.TURNS.map(() => { const m = new T.Mesh(arrowG, new T.MeshBasicMaterial({ color: col(0xffd400), transparent: true, depthWrite: false, side: T.DoubleSide })); m.visible = false; scene.add(m); return m; });
+    const mine = new T.Mesh(cone, new T.MeshBasicMaterial({ color: col(0xffd400) })); mine.rotation.x = Math.PI; mine.scale.set(0.3, 0.5, 0.3); mine.visible = false; scene.add(mine);
+    function marks(env, show, clock) {
+      const md = show && show.mind, on = !!md && !env.out[md.i], me = show ? show.me : -1;
+      mine.visible = me >= 0 && !env.out[me]; if (mine.visible) mine.position.set(cast[me].g.position.x, 2.55 + Math.sin(clock * 5) * 0.12, cast[me].g.position.z);
+      halo.visible = !!md; if (md) halo.position.set(cast[md.i].g.position.x, 0.07, cast[md.i].g.position.z);
+      feel.visible = on;
+      if (on) { const c = cast[md.i].g.position, th = -cast[md.i].g.rotation.y, q = line.attributes.position.array; for (let r = 0; r < HS.RAYS; r++) { const t = th + r * 2 * Math.PI / HS.RAYS, L = env.yard.ray(c.x, c.z, Math.cos(t), Math.sin(t), HS.RAY_MAX); q.set([c.x + Math.cos(t) * 0.5, 0.5, c.z + Math.sin(t) * 0.5, c.x + Math.cos(t) * L, 0.5, c.z + Math.sin(t) * L], r * 6); } line.attributes.position.needsUpdate = true; }
+      arrows.forEach((m, k) => { m.visible = on && !md.idle && md.go[k] > 0.02; if (!m.visible) return; const c = cast[md.i].g.position, t = -cast[md.i].g.rotation.y + HS.TURNS[k], v = md.go[k]; m.position.set(c.x + Math.cos(t) * 0.9, 0.09 + v * 0.02, c.z + Math.sin(t) * 0.9); m.rotation.y = -t; m.scale.set(0.7 + 2.6 * v, 1, 0.5 + 0.9 * v); m.material.opacity = 0.35 + 0.6 * v; });
+      ghosts.forEach((g, k) => { const o = show && show.ghosts[k]; for (const m of g) m.visible = !!o; if (o) { const f = Math.max(0.25, 1 - o.age / 10); g[0].position.set(o.x, 0.06, o.z); g[1].position.set(o.x, 0.065, o.z); g[0].material.color.copy(col(o.s ? 0xe5402c : 0x2f86d6)); g[1].material.color.copy(g[0].material.color); g[0].material.opacity = 0.35 * f; g[1].material.opacity = 0.9 * f; } });
+      cast.forEach((c, i) => { c.g.visible = !(show && show.hide[i]); });
+      fans.forEach((f, i) => { if (show && show.hide[i]) f.visible = false; });
+    }
     // 먼지와 별
     const PUFF = 60, puffs = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), new T.MeshStandardMaterial({ roughness: 1 }), PUFF), pf = []; puffs.frustumCulled = false; scene.add(puffs);
     for (let i = 0; i < PUFF; i++) { pf.push({ life: 0 }); puffs.setColorAt(i, new T.Color(0xffffff)); }
@@ -129,12 +147,12 @@
     function burst(x, y, z, n, color, power) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, p = pf[pi]; p.x = x; p.y = y; p.z = z; p.vx = Math.cos(a) * power * (0.5 + Math.random()); p.vz = Math.sin(a) * power * (0.5 + Math.random()); p.vy = power * (0.6 + Math.random()); p.life = 1; p.s = 0.08 + Math.random() * 0.1; puffs.setColorAt(pi, C.setHex(color).convertSRGBToLinear()); pi = (pi + 1) % PUFF; } if (puffs.instanceColor) puffs.instanceColor.needsUpdate = true; }
 
     // ---------- 카메라 ----------
-    const view = { az: 0.62, el: 0.86, dist: 1, tx: 0, tz: 0, follow: -1 }; let W = 1, H = 1, fx = 0, fz = 0, fd = 1;
+    const view = { az: 0.62, el: 0.86, dist: 1, tx: 0, tz: 0, follow: -1, play: false }; let W = 1, H = 1, fx = 0, fz = 0, fd = 1;
     function resize(w, h, dpr) { W = Math.max(1, w); H = Math.max(1, h); renderer.setPixelRatio(Math.min(2, dpr || 1)); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
     function place(dt) {
-      const k = Math.min(1, dt * 4), f = view.follow >= 0 ? cast[view.follow].g.position : null;
+      const k = Math.min(1, dt * (view.play ? 7 : 4)), f = view.follow >= 0 ? cast[view.follow].g.position : null;
       fx += ((f ? f.x : view.tx) - fx) * k; fz += ((f ? f.z : view.tz) - fz) * k;
-      const fit = Math.max(1, 1.42 / cam.aspect), D = (f ? 15 : 43 * fit) * view.dist; fd += (D - fd) * (fd === 1 ? 1 : k);
+      const fit = Math.max(1, 1.42 / cam.aspect), D = (f ? (view.play ? 27 * Math.max(1, 1.15 / cam.aspect) : 15) : 43 * fit) * view.dist; fd += (D - fd) * (fd === 1 ? 1 : k);
       const e = view.el; cam.position.set(fx + Math.sin(view.az) * Math.cos(e) * fd, Math.sin(e) * fd, fz + Math.cos(view.az) * Math.cos(e) * fd); cam.lookAt(fx, f ? 0.6 : -0.6, fz);
       cam.updateMatrixWorld();
     }
@@ -143,11 +161,18 @@
     function pickWall(px, py) { aim(px, py); wallG.updateMatrixWorld(true); const h = rc.intersectObjects(picks)[0]; return h ? h.object.userData.wall : -1; }
     function ground(px, py) { aim(px, py); const p = new T.Vector3(); return rc.ray.intersectPlane(plane, p) ? [p.x, p.z] : null; }
 
+    // 화면에서 (px,py)에 가장 가까운 캐릭터
+    function pickCast(px, py, reach) {
+      let best = -1, bd = reach || 30; const v = new T.Vector3();
+      cast.forEach((c, i) => { if (!c.g.visible) return; for (const h of [0.4, 1.1]) { v.set(c.g.position.x, h, c.g.position.z).project(cam); const d = Math.hypot((v.x + 1) / 2 * W - px, (1 - v.y) / 2 * H - py); if (d < bd) { bd = d; best = i; } } });
+      return best;
+    }
+
     let look = LOOK.light;
     function theme(name) { const L = look = LOOK[name] || LOOK.light; hemi.color.copy(col(L.hemiSky)); hemi.groundColor.copy(col(L.hemiGround)); hemi.intensity = L.hemi; sun.color.copy(col(L.sun)); sun.intensity = L.sunI; sideM.color.copy(col(L.side)); lampM.emissiveIntensity = L.lantern * 1.2; lamps.forEach(p => { p.intensity = L.lantern * 0.9; }); fans.forEach(f => { f.material.color.copy(col(L.cone)); f.material.opacity = L.coneA; }); paintSand(L); }
 
     // prev/cur 사이를 a(0..1)만큼 섞어서 그림
-    function draw(env, prev, a, dt, clock) {
+    function draw(env, prev, a, dt, clock, show) {
       const N = HS.NS;
       cast.forEach((c, i) => {
         const x = prev.x[i] + (env.x[i] - prev.x[i]) * a, z = prev.z[i] + (env.z[i] - prev.z[i]) * a; let d = env.a[i] - prev.a[i]; if (d > Math.PI) d -= 6.2832; else if (d < -Math.PI) d += 6.2832;
@@ -172,13 +197,13 @@
         }
       });
       for (let i = 0; i < PUFF; i++) { const p = pf[i]; if (p.life > 0) { p.life -= dt * 1.7; p.vy -= dt * 7; p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.z += p.vz * dt; } const s = p.life > 0 ? p.s * Math.min(1, p.life * 2) : 0; M.compose(V.set(p.x || 0, p.y || -9, p.z || 0), Q, S.set(s, s, s)); puffs.setMatrixAt(i, M); } puffs.instanceMatrix.needsUpdate = true;
-      place(dt); renderer.render(scene, cam);
+      marks(env, show, clock); place(dt); renderer.render(scene, cam);
     }
     function onStep(env) {
       for (let i = 0; i < HS.NA; i++) if (env.bump[i] && cast[i].bump < 0.2) { cast[i].bump = 1; burst(env.x[i] + Math.cos(env.a[i]) * 0.45, 0.6, env.z[i] + Math.sin(env.a[i]) * 0.45, 3, 0xfff3d0, 1.3); }
       for (const e of env.events) { const j = HS.NS + e.h; cast[j].pop = 1; burst(env.x[j], 0.8, env.z[j], 14, e.type === 'catch' ? 0xffd400 : 0x9fdcff, 2.6); }
     }
     theme('light'); resize(O.width || 800, O.height || 600, 1);
-    return { renderer, scene, cam, view, resize, theme, setWalls, select, pickWall, ground, draw, onStep, cast, get selected() { return selected; } };
+    return { renderer, scene, cam, view, resize, theme, setWalls, select, pickWall, pickCast, ground, draw, onStep, cast, get selected() { return selected; } };
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

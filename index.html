@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>AI 술래잡기</title>
-<meta name="claude:search" content="브라우저에서 도깨비(술래) AI와 토끼(도망자) AI가 스스로 술래잡기를 배우는 3D 게임. 담장을 끌어 옮기거나 점수 규칙을 바꾸면 AI가 그 자리에서 다시 배우고, 실력 그래프로 느는 모습을 봅니다. 한옥 담장과 장독대가 있는 마당 미니어처 화면. AI hide and seek, reinforcement learning, self-play, PPO 시뮬레이션.">
+<meta name="claude:search" content="브라우저에서 도깨비(술래) AI와 토끼(도망자) AI가 스스로 술래잡기를 배우는 3D 게임. 담장을 끌어 옮기거나 점수 규칙을 바꾸면 AI가 그 자리에서 다시 배웁니다. 직접 토끼나 도깨비가 되어 AI와 겨루고, 캐릭터를 눌러 신경망의 생각을 볼 수 있습니다. 한옥 담장과 장독대가 있는 마당 미니어처 화면. AI hide and seek, reinforcement learning, self-play, PPO 시뮬레이션.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -31,6 +31,12 @@
     <button id="pause" type="button" aria-pressed="false">멈춤</button>
     <button id="speed" type="button">1배속</button>
     <button id="camera" type="button">전체 보기</button>
+    <button id="quit" type="button" hidden>그만하기</button>
+  </div>
+  <div id="stick" hidden><i></i></div>
+  <div id="result" role="dialog" aria-live="polite" aria-label="판 결과" hidden>
+    <strong id="resHead"></strong><p id="resText"></p>
+    <div class="row"><button id="again" type="button" class="main">한 판 더</button><button id="leave" type="button">그만하기</button></div>
   </div>
   <p id="fail" hidden></p>
 </main>
@@ -52,6 +58,37 @@
     <div class="row" id="mix">
       <label>도깨비 <select id="genS"></select></label>
       <label>토끼 <select id="genH"></select></label>
+    </div>
+  </section>
+  <section id="join">
+    <h2>직접 뛰기</h2>
+    <p class="note">AI 사이에 들어가서 같이 겨뤄요. 방향키나 WASD로 움직이고, 휴대폰에서는 마당을 끌면 그쪽으로 가요.</p>
+    <div class="row"><label>상대와 친구 AI <select id="level"></select></label></div>
+    <label class="check"><input type="checkbox" id="fog" checked> 안 보이는 상대는 숨기기</label>
+    <div class="row">
+      <button id="beRabbit" type="button" class="main">토끼로 도망치기</button>
+      <button id="beGoblin" type="button">도깨비로 잡기</button>
+    </div>
+    <p id="best" class="note"></p>
+    <details><summary>AI와 똑같은 점, 다른 점</summary>
+      <p>빠르기, 도는 속도, 벽에 막히는 것, 잡히는 거리는 AI와 똑같아요. 누른 방향도 AI가 쓰는 열 가지 움직임 중 가장 가까운 것으로 바뀌어요.</p>
+      <p>다른 점은 하나예요. 사람은 마당을 위에서 봐서 담장 위치를 한눈에 알아요. 대신 안 보이는 상대를 숨기면, AI처럼 우리 편이 마지막으로 본 자리만 동그라미로 남아요.</p>
+    </details>
+  </section>
+  <section id="mind">
+    <h2>머릿속 보기</h2>
+    <p class="note">마당에서 캐릭터를 누르거나 아래에서 고르세요.</p>
+    <div id="heads" class="row" role="group" aria-label="머릿속을 볼 캐릭터"></div>
+    <div id="brain" hidden>
+      <p id="mWho"></p>
+      <p id="mSay"></p>
+      <h3>지금 아는 것</h3>
+      <ul id="mKnow"></ul>
+      <h3>다음 움직임</h3>
+      <div id="mGo"></div>
+      <h3>결정에 쓴 정보</h3>
+      <p class="note">그 정보만 지우고 다시 물었을 때 선택이 달라지는 정도예요.</p>
+      <div id="mWhy"></div>
     </div>
   </section>
   <section id="train">
@@ -95,6 +132,9 @@
 <script src="src/net.js"></script>
 <script src="src/worker.js"></script>
 <script src="src/render.js"></script>
+<script src="src/flat.js"></script>
+<script src="src/mind.js"></script>
+<script src="src/play.js"></script>
 <script src="data/brains.js"></script>
 <script src="src/gym.js"></script>
 <script src="src/app.js"></script>

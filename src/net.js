@@ -119,6 +119,11 @@ HS_PART(function (root) {
     }
     run(n) { this.net.forward(this.x, this.h1, this.h2, this.o, n); }
     // sharp: 1이면 배운 확률대로, 크면 더 확신 있게
+    probs(row) {
+      const F = this.heap.F, p = this.o + row * this.net.P, q = new Float64Array(HS.ACTIONS); let mx = -1e9, sum = 0;
+      for (let a = 0; a < q.length; a++) mx = Math.max(mx, F[p + a]); for (let a = 0; a < q.length; a++) sum += q[a] = Math.exp(F[p + a] - mx);
+      return q.map(v => v / sum);
+    }
     pick(row, rand, sharp) { return sample(this.heap.F, this.o + row * this.net.P, HS.ACTIONS, rand, sharp || 1); }
   }
   function sample(F, p, A, rand, sharp) {

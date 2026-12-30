@@ -17,3 +17,9 @@ test('잡으면 판이 끝나고, 얼음땡이면 친구가 풀어 준다', () =
   const f = new HS.Env(new HS.Yard([]), Object.assign({}, HS.DEFAULT_RULES), 1); f.t = f.hideSteps; f.x.set([0, 5, 0.7, 5.6, 5]); f.z.set([0, 5, 0, 5, 5.7]); f.look(); assert.ok(f.step([4, 4, 4, 4, 4])); assert.equal(f.win, 's');
 });
 test('관찰값은 크기가 맞고 과하게 크지 않다', () => { const e = new HS.Env(new HS.Yard(HS.DEFAULT_WALLS), HS.DEFAULT_RULES, 2), o = new Float32Array(200); assert.equal(e.observe(0, o, 0), HS.OBS_S); assert.equal(e.observe(3, o, 0), HS.OBS_H); assert.ok(o.every(v => Math.abs(v) <= 2.01)); });
+
+test('방향 조작은 AI의 열 가지 행동으로 바뀌고 그쪽을 향한다', () => {
+  require('vm').runInThisContext(require('fs').readFileSync(require('path').join(__dirname, '../src/play.js'), 'utf8'));
+  for (let k = 0; k < 40; k++) { const e = new HS.Env(new HS.Yard([]), HS.DEFAULT_RULES, k + 1), want = -Math.PI + k * 0.157; for (let t = 0; t < 12; t++) { const a = HS.steer(e.a[2], want); assert.ok(a >= 0 && a < HS.ACTIONS); e.step([4, 4, a, 4, 4]); } const d = Math.abs(Math.atan2(Math.sin(e.a[2] - want), Math.cos(e.a[2] - want))); assert.ok(d < 0.18, '각도 ' + d); }
+  assert.equal(HS.steer(1, null), 4); const p = new HS.Pad(); p.key('KeyW', true); const w = p.want(0); assert.ok(Math.abs(Math.cos(w)) < 1e-9 && Math.sin(w) < 0, '위 = 카메라에서 먼 쪽'); p.key('KeyW', false); p.key('ArrowRight', true); assert.ok(Math.cos(p.want(0)) > 0.99);
+});

@@ -1,5 +1,6 @@
 const test = require('node:test'), assert = require('node:assert'), open = require('./browserish.cjs');
 const click = (p, id) => p.$(id).dispatchEvent(new p.w.MouseEvent('click', { bubbles: true }));
+test.afterEach(() => open.closeAll());
 
 test('열면 안내가 시작되고 3D가 그려진다', async () => {
   const p = open(); await p.until(() => p.app.env.t > 3, 15000, '첫 걸음');
@@ -52,4 +53,34 @@ test('다른 세대끼리 붙이기, 멈춤, 배속, 카메라, 어두운 화면
 for (const [name, o] of [['워커가 없는', { workers: false }], ['워커가 막힌', { workers: false, workerError: true }]]) test(name + ' 브라우저에서도 배운다', async () => {
   const p = open(o); click(p, 'fromZero'); await p.until(() => p.app.log.length >= 2 && p.app.live.gs > 5, 25000, '느린 연습'); assert.match(p.$('trainNote').textContent, /천천히/); assert.deepEqual(p.errors, []); p.close();
 });
-test('WebGL이 없으면 안내한다', async () => { const p = open({ webgl: false }); await p.wait(200); assert.equal(p.$('fail').hidden, false); assert.match(p.$('fail').textContent, /WebGL/); assert.ok(p.app.env.t >= 0); p.close(); });
+test('WebGL이 없으면 평면으로 보여 주고, 그대로 뛰고 볼 수 있다', async () => {
+  const p = open({ webgl: false }); await p.until(() => p.app.env.t > 2, 8000, '걸음'); assert.equal(p.app.stage.flat, true); assert.match(p.$('fail').textContent, /평면/);
+  click(p, 'gen6'); click(p, 'head3'); click(p, 'beRabbit'); await p.wait(800); assert.ok(p.app.play); assert.deepEqual(p.errors, []); p.close();
+});
+const key = (p, type, code) => p.w.dispatchEvent(new p.w.KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
+test('토끼로 뛰면 누른 쪽으로 가고, 결과와 기록이 남는다', async () => {
+  const p = open(); await p.wait(200); p.$('level').value = '0'; click(p, 'beRabbit'); const e = p.app.env, me = 2; assert.equal(p.app.play.me, me); assert.equal(p.$('tour').hidden, true); assert.match(p.$('who').textContent, /나는 파란 조끼 토끼/);
+  e.x[me] = -9; e.z[me] = 9.4; e.a[me] = 0; key(p, 'keydown', 'KeyD'); await p.until(() => e.x[me] > -6.5, 6000, '오른쪽'); assert.ok(Math.abs(e.z[me] - 9.4) < 0.4); key(p, 'keyup', 'KeyD'); const x = e.x[me]; await p.wait(500); assert.ok(Math.abs(e.x[me] - x) < 0.6, '손을 떼면 멈춤');
+  key(p, 'keydown', 'ArrowUp'); const z = e.z[me]; await p.until(() => e.z[me] < z - 1.5, 6000, '위쪽'); key(p, 'keyup', 'ArrowUp');
+  e.t = e.maxSteps - 6; e.out.fill(0); await p.until(() => !p.$('result').hidden, 6000, '결과'); assert.match(p.$('resHead').textContent, /끝까지|버텼어요/);
+  const r = JSON.parse(p.w.localStorage.getItem('ai-sullae-best-v1')); assert.equal(r['h|0|1'].n, 1); assert.match(p.$('best').textContent, /1판 중/); const t = p.app.env.t; await p.wait(700); assert.equal(p.app.env.t, t, '누를 때까지 기다림');
+  click(p, 'again'); assert.equal(p.$('result').hidden, true); assert.ok(p.app.env.t < 3); click(p, 'quit'); assert.equal(p.app.play, null); assert.equal(p.$('speed').hidden, false); assert.equal(p.app.stage.view.play, false); assert.deepEqual(p.errors, []); p.close();
+});
+test('토끼로 뛰다 잡히면 바로 결과가 나온다. 안 보이는 도깨비는 숨는다', async () => {
+  const p = open(); await p.wait(100); click(p, 'beRabbit'); const e = p.app.env; e.t = e.hideSteps; e.x.set([-9, 9, -8, 0, 5]); e.z.set([-9.3, 9.3, 9.3, 9, 9]); e.memH.set([0, 0, 3, 9, 9.3, 0]); e.look();
+  const o = p.app.overlay(); assert.equal(o.hide[0], true); assert.ok(o.ghosts[0] && o.ghosts[0].s); p.$('fog').checked = false; p.$('fog').dispatchEvent(new p.w.Event('change')); assert.equal(p.app.overlay().hide[0], false);
+  e.x[0] = e.x[2] + 0.7; e.z[0] = e.z[2]; await p.until(() => !p.$('result').hidden, 4000, '잡힘'); assert.match(p.$('resHead').textContent, /초 버텼어요/); assert.equal(p.app.play.over, true); assert.deepEqual(p.errors, []); p.close();
+});
+test('도깨비로 뛰고 화면을 끌어 움직인다. 배우는 AI와도 뛴다', async () => {
+  const p = open(); await p.wait(100); click(p, 'fromZero'); assert.equal(p.$('level').value, 'live'); click(p, 'beGoblin'); assert.equal(p.app.mode, 'train'); const e = p.app.env; e.t = e.hideSteps; e.x[0] = 9; e.z[0] = 9.4; e.a[0] = Math.PI;
+  const touch = (t, x, y) => { const ev = new p.w.MouseEvent(t, { clientX: x, clientY: y, bubbles: true }); Object.defineProperty(ev, 'pointerId', { value: 7 }); Object.defineProperty(ev, 'pointerType', { value: 'touch' }); p.$('view').dispatchEvent(ev); };
+  touch('pointerdown', 300, 200); touch('pointermove', 230, 200); assert.equal(p.$('stick').hidden, false); await p.until(() => e.x[0] < 7, 5000, '왼쪽으로'); touch('pointerup', 230, 200); assert.equal(p.$('stick').hidden, true); assert.equal(p.app.pad.want(0), null);
+  await p.until(() => p.app.log.length > 0, 15000, '배우는 중에도 뜀'); e.out.set([0, 0, 1, 1, 0]); e.x[4] = e.x[0] - 0.35; e.z[4] = e.z[0]; await p.until(() => !p.$('result').hidden, 4000, '다 잡음 ' + JSON.stringify([e.t, e.hideSteps, [...e.out], [...e.x], [...e.z], e.done, p.app.play])); assert.match(p.$('resHead').textContent, /만에 다 잡았어요/); assert.equal(p.w.localStorage.getItem('ai-sullae-best-v1'), null); assert.deepEqual(p.errors, []); p.close();
+});
+test('캐릭터를 누르면 머릿속이 진짜 신경망 값으로 보인다', async () => {
+  const p = open(); await p.wait(200); click(p, 'gen6'); await p.until(() => p.app.env.t > p.app.env.hideSteps + 4, 12000, '찾는 중'); click(p, 'pause'); await p.wait(100);
+  const st = p.app.stage; let hit = -1; for (let y = 60; y < p.height - 60 && hit < 0; y += 6) for (let x = 60; x < p.width - 60; x += 6) if ((hit = st.pickCast(x, y, 20)) >= 0) { p.pointer('pointerdown', x, y); p.pointer('pointerup', x, y); break; }
+  assert.ok(hit >= 0); assert.equal(p.app.mind.i, hit); assert.equal(p.$('head' + hit).getAttribute('aria-pressed'), 'true'); assert.equal(p.$('brain').hidden, false);
+  const H = p.HS, env = p.app.env; for (const i of [0, 3]) { click(p, 'head' + i); const d = p.app.mind.data, side = i < 2 ? 's' : 'h', g = H.BRAINS[6], hp = new H.Heap(2), b = new H.Brain(hp, side, 1); b.net.set(H.unpack(g[side])); env.observe(i, hp.F, b.x); b.run(1); const q = b.probs(0); assert.ok(Math.abs(d.go.reduce((a, v) => a + v, 0) + d.stop - 1) < 1e-6); if (!env.out[i]) for (let k = 0; k < 5; k++) assert.ok(Math.abs(q[k * 2 + 1] - d.go[k]) < 1e-6); assert.ok(p.$('mKnow').children.length >= 3); assert.equal(p.$('mGo').children.length, 6); }
+  assert.match(p.$('mSay').textContent, /확신|쉬고/); click(p, 'head3'); assert.equal(p.$('brain').hidden, true); assert.deepEqual(p.errors, []); p.close();
+});

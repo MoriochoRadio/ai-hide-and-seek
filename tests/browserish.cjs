@@ -2,6 +2,7 @@
 const { JSDOM, VirtualConsole } = require('jsdom'), fs = require('fs'), path = require('path'), { Worker: NodeWorker } = require('worker_threads');
 const { createCanvas } = require('@napi-rs/canvas'), gl = require('gl');
 const ROOT = path.join(__dirname, '..');
+const opened = new Set();
 module.exports = function open(opt) {
   const o = Object.assign({ width: 640, height: 480, workers: true, webgl: true, store: {} }, opt), errors = [], vc = new VirtualConsole();
   vc.on('jsdomError', e => { if (!/Could not load link|Not implemented: navigation/.test(e.message)) errors.push(e.message + ' ' + (e.detail && e.detail.stack || '')); }); vc.on('error', (...a) => errors.push(a.join(' '))); vc.on('warn', (...a) => { if (!/EXT_|WEBGL_/.test(a.join(' '))) errors.push('warn ' + a.join(' ')); });
@@ -26,9 +27,12 @@ module.exports = function open(opt) {
     postMessage(m) { this.n.postMessage(m); } terminate() { workers.delete(this.n); this.n.terminate(); }
   }; else w.Worker = o.workerError ? class { constructor() { setTimeout(() => this.onerror && this.onerror({ preventDefault() {} }), 30); } postMessage() {} terminate() {} } : undefined;
   for (const s of srcs) { try { w.eval(fs.readFileSync(path.join(ROOT, s), 'utf8') + '\n//# sourceURL=' + s); } catch (e) { errors.push(s + ' ' + e.stack); } }
+  if (errors.length) throw new Error('페이지를 켜다 멈춤: ' + errors.join('\n'));
   const $ = id => w.document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
   const until = async (f, ms, what) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('기다리다 끝남: ' + what); await wait(50); } };
   const pointer = (type, x, y, id) => { const e = new w.MouseEvent(type, { clientX: x, clientY: y, bubbles: true }); Object.defineProperty(e, 'pointerId', { value: id || 1 }); $('view').dispatchEvent(e); };
-  return { w, $, errors, wait, until, pointer, ctx, app: w.HS.app, HS: w.HS, width: o.width, height: o.height, close() { for (const n of workers) n.terminate(); w.close(); },
+  const page = { w, $, errors, wait, until, pointer, ctx, app: w.HS.app, HS: w.HS, width: o.width, height: o.height, close() { if (!opened.delete(page)) return; for (const n of workers) n.terminate(); w.close(); },
     pixels() { const b = new Uint8Array(o.width * o.height * 4); ctx.readPixels(0, 0, o.width, o.height, ctx.RGBA, ctx.UNSIGNED_BYTE, b); return b; } };
+  opened.add(page); return page;
 };
+module.exports.closeAll = () => { for (const p of [...opened]) p.close(); };
