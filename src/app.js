@@ -114,12 +114,12 @@
     if (mode === 'train') $('who').textContent = (gym.running ? '지금 배우는 중' : '연습을 멈췄어요') + ', ' + num(live.gs + live.gh) + '판째 AI';
     else $('who').textContent = gs === gh ? '미리 훈련해 둔 AI, ' + label(gs) : '미리 훈련해 둔 AI. 도깨비 ' + label(gs) + ', 토끼 ' + label(gh);
   }
-  const label = i => GENS[i].games ? '약 ' + num(round(GENS[i].games)) + '판째' : '갓 태어남';
+  const label = i => GENS[i].games >= 5 ? '약 ' + num(round(GENS[i].games)) + '판째' : '갓 태어남';
 
   // ---------- 성장 단계 보기 ----------
   function drawGens() {
   const bar = (c, v) => '<span class="bar ' + c + '"><i style="width:' + Math.max(1, v * 78) + '%"></i>' + pct(v) + '</span>';
-  $('gens').innerHTML = GENS.map((g, i) => '<button type="button" class="gen" id="gen' + i + '" data-i="' + i + '"><b>' + (g.games ? num(round(g.games)) + '판' : '0판') + '</b><span class="bars">' + bar('s', g.hunt.caught) + bar('h', g.hide.surv / 30) + (g.fort ? bar('f', g.fort.safe0) : g.sound ? bar('f', g.sound.sneak) : '') + '</span></button>').join('');
+  $('gens').innerHTML = GENS.map((g, i) => '<button type="button" class="gen" id="gen' + i + '" data-i="' + i + '"><b>' + (g.games >= 5 ? num(round(g.games)) + '판' : '0판') + '</b><span class="bars">' + bar('s', g.hunt.caught) + bar('h', g.hide.surv / 30) + (g.fort ? bar('f', g.fort.safe0) : g.sound ? bar('f', g.sound.sneak) : '') + '</span></button>').join('');
   for (const id of ['genS', 'genH']) $(id).innerHTML = GENS.map((g, i) => '<option value="' + i + '">' + label(i) + '</option>').join('');
   }
   drawGens();
