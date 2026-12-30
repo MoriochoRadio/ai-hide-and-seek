@@ -4,7 +4,7 @@
   const HS = root.HS;
   HS.makeFlat = function (canvas) {
     const g = canvas.getContext('2d'); if (!g) throw new Error('2d 화면도 켤 수 없음');
-    const view = { az: 0, el: 1.5, dist: 1, tx: 0, tz: 0, follow: -1, play: false, night: false }, pos = Array.from({ length: HS.NA }, () => ({ x: 0, z: 0, a: 0, hide: false })), puffs = [];
+    const view = { az: 0, el: 1.5, dist: 1, tx: 0, tz: 0, follow: -1, play: false, night: false }, pos = Array.from({ length: HS.NA }, () => ({ x: 0, z: 0, a: 0, hide: false })), puffs = [], waves = [];
     let W = 800, H = 600, R = 1, walls = [], sel = -1, dark = false, S = 30, cx = 0, cz = 0, first = true;
     const X = (x, z) => W / 2 + ((x - cx) * Math.cos(view.az) - (z - cz) * Math.sin(view.az)) * S, Y = (x, z) => H / 2 + 10 + ((x - cx) * Math.sin(view.az) + (z - cz) * Math.cos(view.az)) * S;
     const ground = (px, py) => { const u = (px - W / 2) / S, v = (py - H / 2 - 10) / S; return [cx + u * Math.cos(view.az) + v * Math.sin(view.az), cz - u * Math.sin(view.az) + v * Math.cos(view.az)]; };
@@ -29,7 +29,7 @@
       g.setTransform(R, 0, 0, R, 0, 0); g.clearRect(0, 0, W, H); g.lineJoin = 'round';
       g.fillStyle = dark ? '#4a3942' : '#a86f3f'; rect(0.25, 0.35, 22.4, 22.4); g.fill(); g.fillStyle = '#a49c90'; rect(0, 0, 21.4, 21.4); g.fill(); g.fillStyle = dark ? '#8d7a78' : '#eac48a'; rect(0, 0, 20, 20); g.fill();
       g.strokeStyle = 'rgba(255,250,240,.8)'; g.lineWidth = 0.1 * S; dot(0, 0, 2.6); g.stroke();
-      if (!env.hiding && !env.done) for (let s = 0; s < HS.NS; s++) { const p = pos[s]; if (p.hide) continue; const q = [[p.x, p.z]]; for (let j = 0; j <= 40; j++) { const t = p.a - HS.HALF_FOV + 2 * HS.HALF_FOV * j / 40, L = env.yard.ray(p.x, p.z, Math.cos(t), Math.sin(t), HS.VIEW); q.push([p.x + Math.cos(t) * L, p.z + Math.sin(t) * L]); } g.fillStyle = dark ? 'rgba(255,166,61,.42)' : 'rgba(232,50,31,.3)'; poly(q); g.fill(); }
+      if (!env.hiding && !env.done) for (let s = 0; s < HS.NS; s++) { const p = pos[s]; if (p.hide) continue; const q = [[p.x, p.z]]; for (let j = 0; j <= 40; j++) { const t = p.a - HS.HALF_FOV + 2 * HS.HALF_FOV * j / 40, L = env.yard.ray(p.x, p.z, Math.cos(t), Math.sin(t), env.view); q.push([p.x + Math.cos(t) * L, p.z + Math.sin(t) * L]); } g.fillStyle = dark ? 'rgba(255,166,61,.42)' : 'rgba(232,50,31,.3)'; poly(q); g.fill(); }
       walls.forEach((w, i) => { g.fillStyle = 'rgba(0,0,0,.22)'; rect(w[0] + 0.3, w[1] + 0.35, w[2], w[3]); g.fill(); if (i === sel) { g.strokeStyle = '#ffd400'; g.lineWidth = 0.3 * S; rect(w[0], w[1], w[2] + 0.4, w[3] + 0.4); g.stroke(); } g.fillStyle = '#3c434d'; rect(w[0], w[1], w[2], w[3]); g.fill(); g.fillStyle = '#5a6470'; if (w[2] >= w[3]) rect(w[0], w[1], w[2], 0.16); else rect(w[0], w[1], 0.16, w[3]); g.fill(); });
       for (let k = 0; k < env.nb; k++) { // 상자(요새 놀이)
         const x = prev.bx[k] + (env.bx[k] - prev.bx[k]) * a, z = prev.bz[k] + (env.bz[k] - prev.bz[k]) * a, b = HS.BOX;
@@ -43,6 +43,7 @@
         if (!md.idle) md.go.forEach((v, j) => { if (v < 0.02) return; const t = p.a + HS.TURNS[j], c = Math.cos(t), n = Math.sin(t), L = 0.7 + 2.6 * v, w = 0.12 + 0.2 * v, q = (f, r) => [p.x + c * (0.9 + f) - n * r, p.z + n * (0.9 + f) + c * r]; g.globalAlpha = 0.35 + 0.6 * v; g.fillStyle = '#ffd400'; poly([q(0, -w), q(L * 0.7, -w), q(L * 0.7, -w * 2.2), q(L, 0), q(L * 0.7, w * 2.2), q(L * 0.7, w), q(0, w)]); g.fill(); g.globalAlpha = 1; }); } }
       for (let i = HS.NA - 1; i >= 0; i--) if (!pos[i].hide) person(env, i, pos[i], show && show.me === i && !env.out[i]);
       for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.t -= dt * 2; if (p.t <= 0) { puffs.splice(i, 1); continue; } g.globalAlpha = p.t; g.strokeStyle = p.c; g.lineWidth = 0.12 * S; dot(p.x, p.z, p.r * (1.6 - p.t)); g.stroke(); g.globalAlpha = 1; }
+      for (const w of waves) { w.t -= dt * 1.4; if (w.t > 0) { g.globalAlpha = w.t * (w.k > 1 ? 1 : 0.7); g.strokeStyle = '#fff'; g.lineWidth = 0.13 * S; dot(w.x, w.z, 0.5 + (1 - w.t) * (w.k > 1 ? 2.6 : 1.9)); g.stroke(); g.globalAlpha = 1; } }
       if (view.night && show && show.me >= 0 && !env.done) { // 밤: 손전등이 닿는 곳과 발밑만 밝음
         const p = pos[show.me], shut = show.me < HS.NS && env.hiding, n = 120; g.fillStyle = 'rgba(4,8,20,.95)'; g.beginPath(); g.rect(-9, -9, W + 18, H + 18);
         for (let j = 0; j <= n; j++) { const t = p.a - Math.PI + 2 * Math.PI * j / n, d = Math.abs(t - p.a), r = shut ? 0.8 : Math.min(d < 0.56 ? 9.5 : 1.7, env.yard.ray(p.x, p.z, Math.cos(t), Math.sin(t), 9.5) + 0.5), x = p.x + Math.cos(t) * r, z = p.z + Math.sin(t) * r; (j ? g.lineTo : g.moveTo).call(g, X(x, z), Y(x, z)); }
@@ -51,7 +52,7 @@
     }
     const puff = (x, z, c, r) => { if (puffs.length < 40) puffs.push({ x, z, c, r, t: 1 }); };
     return {
-      flat: true, view, draw, yaw: null, night(m) { view.night = m === 'eye' || m === 'over'; }, ground, resize(w, h, dpr) { W = w; H = h; R = Math.min(2, dpr || 1); canvas.width = W * R; canvas.height = H * R; }, theme(n) { dark = n === 'dark'; }, setWalls(w) { walls = w; }, select(i) { sel = i; }, get selected() { return sel; },
+      flat: true, view, draw, ring(x, z, k) { waves.push({ x, z, k, t: 1 }); if (waves.length > 20) waves.shift(); }, yaw: null, night(m) { view.night = m === 'eye' || m === 'over'; }, ground, resize(w, h, dpr) { W = w; H = h; R = Math.min(2, dpr || 1); canvas.width = W * R; canvas.height = H * R; }, theme(n) { dark = n === 'dark'; }, setWalls(w) { walls = w; }, select(i) { sel = i; }, get selected() { return sel; },
       pickWall(px, py) { const [x, z] = ground(px, py); return walls.findIndex(w => Math.abs(x - w[0]) < w[2] / 2 + 0.25 && Math.abs(z - w[1]) < w[3] / 2 + 0.25); },
       pickCast(px, py, reach) { let b = -1, bd = reach || 30; pos.forEach((p, i) => { const d = Math.hypot(X(p.x, p.z) - px, Y(p.x, p.z) - py); if (!p.hide && d < bd) { bd = d; b = i; } }); return b; },
       onStep(env) { for (let i = 0; i < HS.NA; i++) if (env.bump[i]) puff(env.x[i] + Math.cos(env.a[i]) * 0.5, env.z[i] + Math.sin(env.a[i]) * 0.5, '#fff3d0', 0.4); for (const e of env.events) puff(env.x[HS.NS + e.h], env.z[HS.NS + e.h], e.type === 'catch' ? '#ffd400' : '#9fdcff', 1.4); }

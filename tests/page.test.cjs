@@ -108,3 +108,11 @@ for (const webgl of [true, false]) test('밤 모드: 눈높이에서 돌고 걷�
   e.x[0] = e.x[me] + 0.35; e.z[0] = e.z[me]; await p.until(() => !p.$('result').hidden, 6000, '결과'); assert.ok(JSON.parse(p.w.localStorage.getItem('ai-sullae-best-v1'))['h|693|night'] || Object.keys(JSON.parse(p.w.localStorage.getItem('ai-sullae-best-v1')))[0].endsWith('night')); click(p, 'quit'); assert.equal(p.$('stage').classList.contains('night'), false); assert.equal(S.ctx.state, 'suspended'); if (webgl) assert.equal(p.app.stage.cam.fov, 36);
   await p.wait(200); assert.deepEqual(p.errors, []); p.close();
 });
+test('소리 놀이: 살금살금은 느리고 조용하고, 뛰면 들린다. 메뉴 탭도 된다', async () => {
+  const p = open(); await p.wait(150); click(p, 'tab-watch'); assert.equal(p.$('page-watch').hidden, false); assert.equal(p.$('page-play').hidden, true); click(p, 'g-sound'); assert.ok(p.app.env.hear); assert.equal(p.app.env.view, 4.5); await p.until(() => p.app.env.t > 2, 9000, '걸음');
+  click(p, 'gen6'); click(p, 'head2'); assert.match(p.$('mGo').textContent, /살금살금/); assert.match(p.$('mWhy').textContent, /들린 발소리/);
+  click(p, 'tab-play'); p.$('level').value = '0'; click(p, 'beRabbit'); assert.equal(p.$('sneak').hidden, false); const e = p.app.env, me = 2; const put = () => { e.x.set([5, 6, -9, 8, 8]); e.z.set([9.4, 8, 9.4, -8, -8]); e.a[me] = 0; };
+  put(); key(p, 'keydown', 'ShiftLeft'); key(p, 'keydown', 'KeyD'); await p.wait(300); const t0 = e.t, x0 = e.x[me]; await p.until(() => e.t >= t0 + 8, 5000, '살금'); const slow = (e.x[me] - x0) / (e.t - t0); assert.equal(e.loud[me], 0); assert.equal(p.$('sneak').getAttribute('aria-pressed'), 'true'); key(p, 'keyup', 'ShiftLeft');
+  await p.until(() => e.loud[me] === 1, 3000, '뛰면 소리'); put(); await p.wait(200); const t1 = e.t, x1 = e.x[me]; await p.until(() => e.t >= t1 + 6, 5000, '뛰기'); const fast = (e.x[me] - x1) / (e.t - t1); assert.ok(slow < fast * 0.85 && slow > fast * 0.6, slow + ' ' + fast); assert.ok(e.ear[(0 * 3 + 0) * 4 + 3] < 1 || Math.hypot(e.x[0] - e.x[me], e.z[0] - e.z[me]) > 12, '도깨비가 들음');
+  key(p, 'keyup', 'KeyD'); click(p, 'quit'); click(p, 'fromZero'); assert.equal(p.$('page-train').hidden, false); await p.until(() => p.app.log.length >= 1, 30000, '첫 시험'); assert.deepEqual(p.errors, []); p.close();
+});

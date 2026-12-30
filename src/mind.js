@@ -14,10 +14,11 @@
     read(env, i) {
       const side = i < HS.NS ? 's' : 'h', B = this.b[side], F = this.heap.F, I = B.I, L = HS.LAYOUT(side, this.spec), o = new Float32Array(I); env.observe(i, o, 0);
       const groups = [['벽까지 거리', L.rays], [side === 's' ? '토끼 위치' : '도깨비 위치', L.opp], ['친구 위치', L.mate]];
-      if (L.stale) groups.push(['안 본 지 오래된 곳', L.stale]); groups.push(['내 위치와 남은 시간', L.self]); if (L.box) groups.push(['상자 위치', L.box]);
+      if (L.stale) groups.push(['안 본 지 오래된 곳', L.stale]); groups.push(['내 위치와 남은 시간', L.self]); if (L.box) groups.push(['상자 위치', L.box]); if (L.ear) groups.push(['들린 발소리', L.ear]);
       F.set(o, B.x); groups.forEach((g, k) => { const c = o.slice(); c.fill(0, g[1][0], g[1][1]); if (side === 'h' && k === 1) c[L.self[1] - 1] = 0; F.set(c, B.x + (k + 1) * I); });
       B.run(groups.length + 1);
-      const p = B.probs(0), go = MOVES.map((_, k) => p[k * 2 + 1] + (L.box ? p[HS.ACTIONS + k * 2 + 1] : 0)), hold = L.box ? p.slice(HS.ACTIONS).reduce((a, v) => a + v, 0) : null, stop = p.reduce((a, v, k) => a + (k % 2 ? 0 : v), 0);
+      const p = B.probs(0), sum = f => p.reduce((a, v, k) => a + (f(k) ? v : 0), 0), go = MOVES.map((_, m) => L.ear ? p[m * 3 + 1] + p[m * 3 + 2] : p[m * 2 + 1] + (L.box ? p[HS.ACTIONS + m * 2 + 1] : 0)), stop = sum(k => L.ear ? k % 3 === 0 : k % 2 === 0);
+      const extra = L.box ? [['상자 잡기', sum(k => k >= HS.ACTIONS)]] : L.ear ? [['살금살금', sum(k => k % 3 === 1)], ['뛰기', sum(k => k % 3 === 2)]] : [];
       // 그 정보만 지우고 다시 물었을 때 선택이 얼마나 달라지나
       const why = groups.map((g, k) => { const q = B.probs(k + 1); let d = 0; for (let a = 0; a < p.length; a++) d += Math.abs(p[a] - q[a]); return { name: g[0], v: d / 2 }; }).sort((a, b) => b.v - a.v);
       const know = [], foe = side === 's' ? HS.NS : 0;
@@ -32,12 +33,13 @@
       }
       const wall = Math.pow(1 - o[0], 2) * HS.RAY_MAX; know.push(wall < 1.2 ? '바로 앞이 벽이에요' : '앞쪽 벽까지 ' + Math.round(wall) + '걸음');
       if (side === 'h' && o[L.self[1] - 1]) know.push('도깨비에게 들켰어요');
+      if (L.ear) for (let k = 0; k < L.opps; k++) { const a = L.ear[0] + k * L.earSize; if (o[a + 3] > 0) { const age = (1 - o[a + 3]) * 4; know.push('발소리: ' + way(Math.atan2(o[a + 2], o[a + 1])) + (age < 0.3 ? '에서 들려요' : '에서 ' + Math.max(1, Math.round(age)) + '초 전에 들렸어요')); } }
       if (L.box) for (let k = 0; k < HS.NB; k++) {
         const a = L.box[0] + k * L.boxSize, dist = 2 / Math.max(1e-6, o[a + 2]) - 1, held = o[a + 3], mate = o[a + 4], foeOn = o[a + 5];
         know.push('상자 ' + (k + 1) + ': ' + (held ? '내가 잡고 있어요' : way(Math.atan2(o[a + 1], o[a])) + ' ' + Math.max(1, Math.round(dist)) + '걸음') + (mate ? ', 친구가 잡고 있어요' : '') + (foeOn ? ', 상대가 잡고 있어요' : '') + (o[a + 6] ? ', 받쳐 놓았어요' : ''));
       }
       const all = go.concat(stop); let top = 0; all.forEach((v, k) => { if (v > all[top]) top = k; });
-      return { i, side, know, go, stop, hold, why, top, sure: all[top], say: top < 5 ? MOVES[top] + ' 가려고 해요' : '멈춰 있으려고 해요', idle: env.out[i] ? 'out' : side === 's' && env.hiding ? 'count' : '' };
+      return { i, side, know, go, stop, extra, why, top, sure: all[top], say: top < 5 ? MOVES[top] + ' 가려고 해요' : '멈춰 있으려고 해요', idle: env.out[i] ? 'out' : side === 's' && env.hiding ? 'count' : '' };
     }
   };
   Object.assign(HS, { NAMES, MOVES, way });

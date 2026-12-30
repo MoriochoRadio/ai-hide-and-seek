@@ -162,6 +162,11 @@
     let pi = 0; const M = new T.Matrix4(), Q = new T.Quaternion(), V = new T.Vector3(), S = new T.Vector3(), C = new T.Color();
     function burst(x, y, z, n, color, power) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, p = pf[pi]; p.x = x; p.y = y; p.z = z; p.vx = Math.cos(a) * power * (0.5 + Math.random()); p.vz = Math.sin(a) * power * (0.5 + Math.random()); p.vy = power * (0.6 + Math.random()); p.life = 1; p.s = 0.08 + Math.random() * 0.1; puffs.setColorAt(pi, C.setHex(color).convertSRGBToLinear()); pi = (pi + 1) % PUFF; } if (puffs.instanceColor) puffs.instanceColor.needsUpdate = true; }
 
+    // 발소리 물결(소리 놀이)
+    const waveG = new T.RingGeometry(0.86, 1, 40), waves = Array.from({ length: 14 }, () => { const m = flat(waveG, 0xffffff, 0); m.userData.t = 0; return m; }); let wi = 0;
+    function ring(x, z, k) { const m = waves[wi]; wi = (wi + 1) % waves.length; m.position.set(x, 0.08, z); m.userData.t = 1; m.userData.k = k; m.visible = true; }
+    const ripple = dt => waves.forEach(m => { if (!m.visible) return; const t = m.userData.t -= dt * 1.4; if (t <= 0) { m.visible = false; return; } m.scale.setScalar(0.5 + (1 - t) * (m.userData.k > 1 ? 2.6 : 1.9)); m.material.opacity = t * (m.userData.k > 1 ? 0.95 : 0.6); });
+
     // ---------- 카메라 ----------
     const view = { az: 0.62, el: 0.86, dist: 1, tx: 0, tz: 0, follow: -1, play: false }; let W = 1, H = 1, fx = 0, fz = 0, fd = 1, nightMode = '', yaw = null, lift = 0;
     function resize(w, h, dpr) { W = Math.max(1, w); H = Math.max(1, h); renderer.setPixelRatio(Math.min(2, dpr || 1)); renderer.setSize(W, H, false); cam.aspect = W / H; lens(); }
@@ -215,7 +220,7 @@
           const hide = env.hiding ? 1 : 0; // 눈 가리고 세는 중
           c.arms.forEach((p, k) => { const s = k ? 1 : -1; p.rotation.z += ((hide ? 2.35 : env.held[i] >= 0 ? 1.6 : 0.2 + (k ? 0.5 : 0) + s * sw * 0.5) - p.rotation.z) * Math.min(1, dt * 10); p.rotation.y += ((hide ? s * 0.75 : 0) - p.rotation.y) * Math.min(1, dt * 10); });
           const f = fans[i]; f.visible = !env.hiding && !env.done;
-          if (f.visible) { const P = f.geometry.attributes.position, q = P.array; q[0] = x; q[1] = 0.04 + i * 0.012; q[2] = z; for (let k = 0; k <= FAN; k++) { const t = th - HS.HALF_FOV + 2 * HS.HALF_FOV * k / FAN, cx = Math.cos(t), cz = Math.sin(t), L = env.yard.ray(x, z, cx, cz, HS.VIEW); q[k * 3 + 3] = x + cx * L; q[k * 3 + 4] = q[1]; q[k * 3 + 5] = z + cz * L; } P.needsUpdate = true; }
+          if (f.visible) { const P = f.geometry.attributes.position, q = P.array; q[0] = x; q[1] = 0.04 + i * 0.012; q[2] = z; for (let k = 0; k <= FAN; k++) { const t = th - HS.HALF_FOV + 2 * HS.HALF_FOV * k / FAN, cx = Math.cos(t), cz = Math.sin(t), L = env.yard.ray(x, z, cx, cz, env.view); q[k * 3 + 3] = x + cx * L; q[k * 3 + 4] = q[1]; q[k * 3 + 5] = z + cz * L; } P.needsUpdate = true; }
         } else {
           const hop = go ? Math.abs(Math.sin(c.phase * 0.5)) : 0, frozen = out && env.rules.thaw; c.down += ((out && !frozen ? 1 : 0) - c.down) * Math.min(1, dt * 7);
           c.b.position.y = hop * 0.22 + Math.sin(c.pop * Math.PI) * 0.9; c.b.rotation.x = c.down * 1.35; c.g.position.y = c.down * 0.12;
@@ -225,13 +230,13 @@
         }
       });
       for (let i = 0; i < PUFF; i++) { const p = pf[i]; if (p.life > 0) { p.life -= dt * 1.7; p.vy -= dt * 7; p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.z += p.vz * dt; } const s = p.life > 0 ? p.s * Math.min(1, p.life * 2) : 0; M.compose(V.set(p.x || 0, p.y || -9, p.z || 0), Q, S.set(s, s, s)); puffs.setMatrixAt(i, M); } puffs.instanceMatrix.needsUpdate = true;
-      marks(env, show, clock); if (nightMode === 'eye' || nightMode === 'over') placeNight(env, dt); else place(dt); renderer.render(scene, cam);
+      ripple(dt); marks(env, show, clock); if (nightMode === 'eye' || nightMode === 'over') placeNight(env, dt); else place(dt); renderer.render(scene, cam);
     }
     function onStep(env) {
       for (let i = 0; i < HS.NA; i++) if (env.bump[i] && cast[i].bump < 0.2) { cast[i].bump = 1; burst(env.x[i] + Math.cos(env.a[i]) * 0.45, 0.6, env.z[i] + Math.sin(env.a[i]) * 0.45, 3, 0xfff3d0, 1.3); }
       for (const e of env.events) { const j = HS.NS + e.h; cast[j].pop = 1; burst(env.x[j], 0.8, env.z[j], 14, e.type === 'catch' ? 0xffd400 : 0x9fdcff, 2.6); }
     }
     theme('light'); resize(O.width || 800, O.height || 600, 1);
-    return { renderer, scene, cam, view, resize, theme, night, get nightMode() { return nightMode; }, get yaw() { return yaw; }, setWalls, select, pickWall, pickCast, ground, draw, onStep, cast, get selected() { return selected; } };
+    return { renderer, scene, cam, view, resize, theme, night, ring, get nightMode() { return nightMode; }, get yaw() { return yaw; }, setWalls, select, pickWall, pickCast, ground, draw, onStep, cast, get selected() { return selected; } };
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

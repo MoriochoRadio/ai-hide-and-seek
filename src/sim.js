@@ -23,14 +23,16 @@ HS_PART(function (root) {
   // 상자(요새 놀이)
   const NB = 3, BOXF = 7, BOX = 1.7;      // 상자 자리 셋, 상자 하나에 관찰값 일곱, 한 변 길이
   const PUSH_H = 0.75, PUSH_S = 0.25, PRY = 0.35; // 상자를 밀 때 느려지는 정도(토끼, 도깨비, 받쳐 둔 상자를 둘이 밀 때)
+  // 소리 놀이: 뛰면 이 거리까지 들리고, 살금살금 걸으면 느린 대신 안 들림. 들은 자리는 멀수록 부정확함
+  const HEAR = 12, EARF = 4;
   // 놀이마다 신경망의 입력과 행동 수가 다름. 요새는 열 가지 움직임 x (상자 놓기, 잡기)
-  const SPECS = { classic: { id: 'classic', A: ACTIONS, s: OBS_S, h: OBS_H }, fort: { id: 'fort', A: ACTIONS * 2, s: OBS_S + BOXF * NB, h: OBS_H + BOXF * NB } };
-  const specOf = rules => (rules && rules.boxes ? SPECS.fort : SPECS.classic);
+  const SPECS = { classic: { id: 'classic', A: ACTIONS, s: OBS_S, h: OBS_H }, fort: { id: 'fort', A: ACTIONS * 2, s: OBS_S + BOXF * NB, h: OBS_H + BOXF * NB }, sound: { id: 'sound', A: TURNS.length * 3, s: OBS_S + EARF * NH + 1, h: OBS_H + EARF * NS + 1 } };
+  const specOf = rules => (rules && rules.boxes ? SPECS.fort : rules && rules.hear ? SPECS.sound : SPECS.classic);
 
   // 관찰값에서 무엇이 어디에 들어 있는지 [시작, 끝)
   const LAYOUT = (side, spec) => {
     const n = side === 's' ? NH : NS, m = (side === 's' ? NS : NH) - 1, a = SELF, b = a + OPP * n, c = b + MATE * m, d = side === 's' ? c + 8 : c;
-    return { rays: [0, RAYS], self: [RAYS, SELF], opp: [a, b], mate: [b, c], stale: side === 's' ? [c, d] : null, box: spec && spec.id === 'fort' ? [d, d + BOXF * NB] : null, opps: n, oppSize: OPP, boxSize: BOXF };
+    return { rays: [0, RAYS], self: [RAYS, SELF], opp: [a, b], mate: [b, c], stale: side === 's' ? [c, d] : null, box: spec && spec.id === 'fort' ? [d, d + BOXF * NB] : null, ear: spec && spec.id === 'sound' ? [d, d + EARF * n] : null, earSize: EARF, opps: n, oppSize: OPP, boxSize: BOXF };
   };
 
   // 처음 배치. [x, z, 가로, 세로]
@@ -68,8 +70,11 @@ HS_PART(function (root) {
   // 요새 놀이 기본 규칙
   const FORT_RULES = Object.assign({}, DEFAULT_RULES, { boxes: FORT.boxes, den: FORT.den, hideTime: 7 });
 
+  // 소리 놀이: 어두워서 서로 4.5까지만 보임. 점수 규칙은 그대로
+  const SOUND_RULES = Object.assign({}, DEFAULT_RULES, { hear: 1, seekerSpeed: 0.92, view: 4.5, hearD: 12, sneak: 0.75 });
   // 요새 놀이를 가르칠 때 쓰는 값. head: 이 비율의 판은 상자가 문 가까이에서 시작(연습에서만), gamma: 더 먼 앞일까지 셈
   const FORT_OPT = { spec: 'fort', head: 0.5, gamma: 0.994 };
+  const SOUND_OPT = { spec: 'sound', gamma: 0.99, ent: 0.015 };
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -169,6 +174,7 @@ HS_PART(function (root) {
     constructor(yard, rules, seed) {
       this.rules = rules; this.rand = rng(seed || 1);
       this.nb = rules.boxes ? rules.boxes.length : 0; this.bx = new Float64Array(NB); this.bz = new Float64Array(NB); this.held = new Int8Array(NA).fill(-1); this.lock = new Uint8Array(NB); this.slid = new Float64Array(NB); this.fixed = false; // fixed: 상자를 못 움직이게(비교 실험용)
+      this.hear = !!rules.hear; this.view = rules.view || VIEW; this.loud = new Uint8Array(NA); this.deaf = [false, false]; this.ear = new Float64Array(NA * NH * 4); // 듣는 이마다: 짐작한 x, z, 크기, 지난 시간
       this.ground = yard;
       this.x = new Float64Array(NA); this.z = new Float64Array(NA); this.a = new Float64Array(NA);
       this.moved = new Float64Array(NA); this.bump = new Uint8Array(NA);
@@ -219,8 +225,8 @@ HS_PART(function (root) {
       this.moved.fill(0); this.bump.fill(0); this.out.fill(0); this.rew.fill(0);
       for (let h = 0; h < NH; h++) { this.memS[h * 3] = this.x[NS + h]; this.memS[h * 3 + 1] = this.z[NS + h]; this.memS[h * 3 + 2] = 0; }
       for (let s = 0; s < NS; s++) { this.memH[s * 3] = this.x[s]; this.memH[s * 3 + 1] = this.z[s]; this.memH[s * 3 + 2] = 0; }
-      this.stale.fill(1);
-      this.st = { steps: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, caught: 0, thaws: 0, surv: 0, pair: 0, pairN: 0, idle: 0, endT: 0, safe0: 0, safe: 0, safeN: 0, hold: 0, boxH: 0, boxS: 0, breaks: 0 }; this.wasSafe = 0;
+      this.stale.fill(1); this.loud.fill(0); for (let k = 0; k < this.ear.length; k += 4) { this.ear[k + 2] = 0; this.ear[k + 3] = 99; }
+      this.st = { steps: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, caught: 0, thaws: 0, surv: 0, pair: 0, pairN: 0, idle: 0, endT: 0, safe0: 0, safe: 0, safeN: 0, hold: 0, boxH: 0, boxS: 0, breaks: 0, gait: new Float64Array(15) }; this.wasSafe = 0;
       this.caughtAt = new Float64Array(NH).fill(-1);
       this.events.length = 0;
       this.look();
@@ -232,7 +238,7 @@ HS_PART(function (root) {
         const k = s * NH + h, j = NS + h; this.vis[k] = 0; this.spot[k] = 0;
         if (this.out[j]) continue;
         const dx = X[j] - X[s], dz = Z[j] - Z[s], d = Math.sqrt(dx * dx + dz * dz);
-        if (d > VIEW || !y.sees(X[s], Z[s], X[j], Z[j])) { if (d < NEAR) { this.spot[k] = 1; if (open) this.vis[k] = 2; } continue; }
+        if (d > this.view || !y.sees(X[s], Z[s], X[j], Z[j])) { if (d < (this.hear ? 1.2 : NEAR)) { this.spot[k] = 1; if (open) this.vis[k] = 2; } continue; }
         this.spot[k] = 1;
         if (open && (d < NEAR || (dx * Math.cos(A[s]) + dz * Math.sin(A[s])) / d > Math.cos(HALF_FOV))) this.vis[k] = 1;
       }
@@ -255,13 +261,18 @@ HS_PART(function (root) {
         const S = this.stale;
         for (let c = 0; c < S.length; c++) S[c] = Math.min(1, S[c] + DT / 15);
         for (let s = 0; s < NS; s++) for (const r of [14, 15, 0, 1, 2]) {
-          const q = A[s] + r * 2 * Math.PI / RAYS, L = Math.min(VIEW, this.rayBuf[s * RAYS + r]), cx = Math.cos(q), cz = Math.sin(q);
+          const q = A[s] + r * 2 * Math.PI / RAYS, L = Math.min(this.view, this.rayBuf[s * RAYS + r]), cx = Math.cos(q), cz = Math.sin(q);
           for (let d = 0; d < L; d += 1) {
             const i = Math.min(CELLS - 1, Math.max(0, ((X[s] + cx * d + HALF) / CELL) | 0)), j = Math.min(CELLS - 1, Math.max(0, ((Z[s] + cz * d + HALF) / CELL) | 0));
             S[j * CELLS + i] = 0;
           }
         }
       }
+    }
+    // 뛰는 상대의 발소리. 벽 너머에서도 들리지만 자리는 대충만 앎
+    listen() {
+      const X = this.x, Z = this.z, E = this.ear, r = this.rand;
+      for (let i = 0; i < NA; i++) { const s = i < NS, off = s ? NS : 0, n = s ? NH : NS; for (let q = 0; q < n; q++) { const k = (i * NH + q) * 4, j = off + q; E[k + 3] += DT; if (!this.loud[j] || this.out[i] || this.out[j]) continue; const d = Math.hypot(X[j] - X[i], Z[j] - Z[i]); if (d > (this.rules.hearD || HEAR)) continue; E[k] = X[j] + (r() - 0.5) * d * 0.4; E[k + 1] = Z[j] + (r() - 0.5) * d * 0.4; E[k + 2] = 1 - d / (this.rules.hearD || HEAR); E[k + 3] = 0; } }
     }
     seen(h) { for (let s = 0; s < NS; s++) if (this.vis[s * NH + h] === 1) return true; return false; }
 
@@ -278,16 +289,16 @@ HS_PART(function (root) {
       for (let i = 0; i < NA; i++) {
         this.bump[i] = 0; this.moved[i] = 0;
         if (this.out[i] || (i < NS && hiding)) continue;
-        const mv = act[i] % ACTIONS, go = mv % 2, turn = TURNS[(mv / 2) | 0];
+        const mv = act[i] % ACTIONS, gait = this.hear ? act[i] % 3 : 0, go = this.hear ? gait > 0 : mv % 2, turn = TURNS[this.hear ? (act[i] / 3) | 0 : (mv / 2) | 0]; this.loud[i] = 0;
         A[i] += turn; if (A[i] > Math.PI) A[i] -= 2 * Math.PI; else if (A[i] < -Math.PI) A[i] += 2 * Math.PI;
-        const v = 3.6 * (i < NS ? R.seekerSpeed : 1) * DT;
+        const full = 3.6 * (i < NS ? R.seekerSpeed : 1) * DT, v = this.hear ? full * (gait === 2 ? 1 : gait ? R.sneak : 0) : full;
         if (this.nb) { this.want[i] = go ? v : 0; this.grab(i, act[i] >= ACTIONS); continue; }
         if (go) {
           const ox = X[i], oz = Z[i];
           X[i] += Math.cos(A[i]) * v; Z[i] += Math.sin(A[i]) * v;
           this.settle(i, ox, oz);
           const m = Math.hypot(X[i] - ox, Z[i] - oz);
-          this.moved[i] = m / v; if (m < v * 0.5) this.bump[i] = 1;
+          this.moved[i] = m / full; if (m < v * 0.5) this.bump[i] = 1; if (gait === 2) this.loud[i] = 1;
         }
       }
       if (this.nb) this.moveAll(hiding);
@@ -320,7 +331,7 @@ HS_PART(function (root) {
           break;
         }
       }
-      this.look();
+      this.look(); if (this.hear) { this.listen(); this.gaits(act, hiding); }
       let live = 0;
       for (let h = 0; h < NH; h++) {
         const j = NS + h; if (this.out[j]) continue; live++;
@@ -354,6 +365,11 @@ HS_PART(function (root) {
         this.done = true; this.win = live === 0 ? 's' : 'h'; st.left = live; st.endT = this.t;
       }
       return this.done;
+    }
+    // 발걸음 통계: 토끼가 도깨비 가까이(6 안), 멀리(10 밖)에서, 들키지 않았을 때와 들켰을 때 얼마나 뛰나
+    gaits(act, hiding) {
+      const g = this.st.gait; for (let h = 0; h < NH; h++) { const j = NS + h; if (this.out[j]) continue; let d = 99; for (let s = 0; s < NS; s++) d = Math.min(d, Math.hypot(this.x[s] - this.x[j], this.z[s] - this.z[j])); const k = (hiding ? 0 : this.seen(h) ? 9 : d < 6 ? 3 : 6) + act[j] % 3; g[k]++; }
+      if (!hiding) for (let s = 0; s < NS; s++) g[12 + act[s] % 3]++;
     }
     // 도깨비가 걸어서 닿을 수 없는 토끼가 몇이나 되나 (요새가 정말 막혔는지)
     safeCount() { const can = this.yard.reach([[this.x[0], this.z[0]], [this.x[1], this.z[1]]]); let n = 0; for (let h = 0; h < NH; h++) if (!this.out[NS + h] && !can(this.x[NS + h], this.z[NS + h])) n++; return n; }
@@ -467,6 +483,13 @@ HS_PART(function (root) {
         }
         for (let b = 0; b < 8; b++) o[k++] = w[b] > 0 ? sum[b] / w[b] : 0;
       }
+      if (this.hear) { // 들린 발소리: 크기, 방향, 지난 시간. 마지막은 지금 내가 소리를 내고 있는지
+        for (let q = 0; q < n; q++) {
+          const e = (i * NH + q) * 4, age = this.ear[e + 3]; if (age > 4 || this.deaf[seeker ? 0 : 1] || (this.out[off + q] && !R.thaw)) { for (let u = 0; u < EARF; u++) o[k++] = 0; continue; }
+          const dx = this.ear[e] - x, dz = this.ear[e + 1] - z, f = 1 / (Math.sqrt(dx * dx + dz * dz) + 0.5); o[k++] = this.ear[e + 2] * (1 - age / 4); o[k++] = (dx * c + dz * s) * f; o[k++] = (-dx * s + dz * c) * f; o[k++] = 1 - age / 4;
+        }
+        o[k++] = this.loud[i];
+      }
       if (this.nb) for (let q = 0; q < NB; q++) { // 상자 위치는 늘 알고 있음
         if (q >= this.nb) { for (let e = 0; e < BOXF; e++) o[k++] = 0; continue; }
         const dx = this.bx[q] - x, dz = this.bz[q] - z, d = Math.sqrt(dx * dx + dz * dz), f = 1 / (d + 0.5); let mate = 0, foe = 0;
@@ -494,6 +517,6 @@ HS_PART(function (root) {
 
   root.HS = Object.assign(root.HS || {}, {
     ARENA, HALF, RADIUS, CATCH, DT, NS, NH, NA, RAYS, RAY_MAX, VIEW, HALF_FOV, TURNS, ACTIONS, LAYOUT, OBS_S, OBS_H,
-    BOX, NB, SPECS, specOf, FORT, FORT_RULES, FORT_OPT, DEFAULT_WALLS, DEFAULT_RULES, Yard, Env, rng, shuffleWalls
+    BOX, NB, SPECS, specOf, FORT, FORT_RULES, FORT_OPT, SOUND_RULES, SOUND_OPT, HEAR, DEFAULT_WALLS, DEFAULT_RULES, Yard, Env, rng, shuffleWalls
   });
 });

@@ -24,11 +24,11 @@
 
   // 키보드와 화면 끌기를 한 방향으로
   HS.Pad = class {
-    constructor() { this.keys = {}; this.tap = {}; this.stick = null; this.grab = false; this.aim = null; this.turning = 0; this.back = false; }
+    constructor() { this.keys = {}; this.tap = {}; this.stick = null; this.grab = false; this.sneak = false; this.aim = null; this.turning = 0; this.back = false; }
     static code(c) { return { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' }[c]; }
     // tap: 한 걸음(1/8초)보다 짧게 눌러도 놓치지 않게
     key(code, down) { const k = HS.Pad.code(code); if (!k) return false; if (down && !this.keys[k]) this.tap[k] = true; this.keys[k] = down; return true; }
-    clear() { this.keys = {}; this.tap = {}; this.stick = null; this.grab = false; this.aim = null; this.turning = 0; this.back = false; }
+    clear() { this.keys = {}; this.tap = {}; this.stick = null; this.grab = false; this.sneak = false; this.aim = null; this.turning = 0; this.back = false; }
     // 화면 기준 방향을 마당 기준 각도로 (az: 카메라가 도는 각도)
     want(az) {
       const K = this.keys; let x = (K.r ? 1 : 0) - (K.l ? 1 : 0), y = (K.u ? 1 : 0) - (K.d ? 1 : 0);

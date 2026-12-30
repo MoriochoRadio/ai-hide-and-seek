@@ -6,7 +6,7 @@
 <meta name="claude:search" content="브라우저에서 도깨비(술래) AI와 토끼(도망자) AI가 스스로 술래잡기를 배우는 3D 게임. 담장을 끌어 옮기거나 점수 규칙을 바꾸면 AI가 그 자리에서 다시 배웁니다. 직접 토끼나 도깨비가 되어 AI와 겨루고, 캐릭터를 눌러 신경망의 생각을 볼 수 있습니다. 요새 놀이에서는 토끼가 상자로 문을 막는 법을 스스로 배웁니다. 한옥 담장과 장독대가 있는 마당 미니어처 화면. AI hide and seek, reinforcement learning, self-play, PPO 시뮬레이션.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <main id="stage" aria-label="3D 마당">
@@ -35,6 +35,7 @@
     <button id="speed" type="button">1배속</button>
     <button id="camera" type="button">전체 보기</button>
     <button id="grab" type="button" aria-pressed="false" hidden>상자 잡기</button>
+    <button id="sneak" type="button" aria-pressed="false" hidden>살금살금</button>
     <button id="mute" type="button" aria-pressed="false" hidden>소리 끄기</button>
     <button id="quit" type="button" hidden>그만하기</button>
   </div>
@@ -47,31 +48,20 @@
 </main>
 <aside id="panel">
   <div id="games" role="group" aria-label="놀이 고르기">
-    <button id="g-classic" type="button" aria-pressed="true"><b>술래잡기</b><span>담장 사이에서 숨고 쫓아요</span></button>
-    <button id="g-fort" type="button" aria-pressed="false"><b>요새 놀이</b><span>상자로 문을 막을 수 있어요</span></button>
+    <button id="g-classic" type="button" aria-pressed="true"><b>술래잡기</b><span>숨고 쫓기</span></button>
+    <button id="g-fort" type="button" aria-pressed="false"><b>요새 놀이</b><span>상자로 문 막기</span></button>
+    <button id="g-sound" type="button" aria-pressed="false"><b>소리 놀이</b><span>뛰면 들려요</span></button>
   </div>
-  <section id="grow">
-    <h2 id="growTitle">얼마나 배웠을까요</h2>
-    <p class="key"><span class="s">도깨비가 잡은 비율</span><span class="h">토끼가 버틴 비율</span><span class="f" data-game="fort" hidden>막힌 방에 숨은 토끼</span></p>
-    <div id="gens"></div>
-    <div id="live" hidden>
-      <div id="plot"><svg id="chart" role="img" aria-label="연습 판 수에 따른 실력 그래프"></svg><div id="tip" hidden></div></div>
-      <dl id="nums">
-        <div><dt>연습한 판</dt><dd id="nGames">0</dd></div>
-        <div><dt>1초에</dt><dd id="nRate">0판</dd></div>
-        <div><dt>토끼가 벽에 박은 비율</dt><dd id="nBump">0%</dd></div>
-      </dl>
-      <details><summary>숫자로 보기</summary><table><thead><tr><th>연습한 판</th><th>잡은 비율</th><th>버틴 비율</th></tr></thead><tbody id="rows"></tbody></table></details>
-    </div>
-    <p id="growNote" class="note"></p>
-    <div class="row" id="mix">
-      <label>도깨비 <select id="genS"></select></label>
-      <label>토끼 <select id="genH"></select></label>
-    </div>
-  </section>
+  <div id="tabs" role="tablist" aria-label="무엇을 할까요">
+    <button id="tab-play" type="button" role="tab" aria-controls="page-play" aria-selected="true">놀기</button>
+    <button id="tab-watch" type="button" role="tab" aria-controls="page-watch" aria-selected="false" tabindex="-1">구경하기</button>
+    <button id="tab-train" type="button" role="tab" aria-controls="page-train" aria-selected="false" tabindex="-1">키우기</button>
+  </div>
+  <div id="page-play" class="page" role="tabpanel" aria-labelledby="tab-play">
   <section id="join">
-    <h2>직접 뛰기</h2>
+    <h2>토끼나 도깨비로 뛰기</h2>
     <p class="note">AI 사이에 들어가서 같이 겨뤄요. 방향키나 WASD로 움직이고, 휴대폰에서는 마당을 끌면 그쪽으로 가요.</p>
+    <p class="note" data-game="sound" hidden>뛰면 발소리가 멀리까지 들려요. 시프트를 누르고 있거나 "살금살금"을 켜면 조금 느린 대신 소리가 안 나요. 하얀 물결은 들린 발소리예요.</p>
     <p class="note" data-game="fort" hidden>스페이스를 누르고 있거나 "상자 잡기"를 켜면 앞에 있는 상자를 잡아요. 밀고 가다 놓으면 그 자리에 받쳐 둬요.</p>
     <div class="row"><label>상대와 친구 AI <select id="level"></select></label></div>
     <div class="row" role="group" aria-label="낮과 밤">
@@ -83,7 +73,7 @@
       <p class="note">손전등이 닿는 곳만 보여요. 왼쪽, 오른쪽은 돌기, 위는 앞으로, 아래는 뒤로 돌기예요. 이어폰을 끼면 발소리가 어느 쪽에서 나는지 들려요.</p>
       <label class="check"><input type="checkbox" id="over"> 어지러우면 어깨 위에서 보기</label>
       <label class="check"><input type="checkbox" id="earText"> 발소리 방향을 글자로도 보기</label>
-      <p class="note">심장 소리, 발소리, 새어 나오는 도깨비 불빛은 사람에게만 주는 힌트예요. AI는 듣지 못해요. 대신 AI 토끼는 어두워도 사방을 봐요.</p>
+      <p class="note">심장 소리와 새어 나오는 도깨비 불빛은 사람에게만 주는 힌트예요. <span data-game="classic fort">발소리도 AI는 듣지 못해요.</span><span data-game="sound" hidden>발소리는 AI도 똑같은 거리에서 들어요.</span> 대신 AI 토끼는 어두워도 사방을 봐요.</p>
     </div>
     <div class="row">
       <button id="beRabbit" type="button" class="main">토끼로 도망치기</button>
@@ -91,9 +81,21 @@
     </div>
     <p id="best" class="note"></p>
     <details><summary>AI와 똑같은 점, 다른 점</summary>
-      <p>빠르기, 도는 속도, 벽에 막히는 것, 잡히는 거리는 AI와 똑같아요. 누른 방향도 AI가 쓰는 열 가지 움직임 중 가장 가까운 것으로 바뀌어요.</p>
+      <p>빠르기, 도는 속도, 벽에 막히는 것, 잡히는 거리는 AI와 똑같아요. 누른 방향도 AI가 쓰는 움직임 중 가장 가까운 것으로 바뀌어요.</p>
       <p>다른 점은 하나예요. 사람은 마당을 위에서 봐서 담장 위치를 한눈에 알아요. 대신 안 보이는 상대를 숨기면, AI처럼 우리 편이 마지막으로 본 자리만 동그라미로 남아요.</p>
     </details>
+  </section>
+  </div>
+  <div id="page-watch" class="page" role="tabpanel" aria-labelledby="tab-watch" hidden>
+  <section id="grow">
+    <h2 id="growTitle">얼마나 배웠을까요</h2>
+    <p class="key"><span class="s">도깨비가 잡은 비율</span><span class="h">토끼가 버틴 비율</span><span class="f" data-game="fort" hidden>막힌 방에 숨은 토끼</span><span class="f" data-game="sound" hidden>안 들켰을 때 살금살금</span></p>
+    <div id="gens"></div>
+    <p id="growNote" class="note"></p>
+    <div class="row" id="mix">
+      <label>도깨비 <select id="genS"></select></label>
+      <label>토끼 <select id="genH"></select></label>
+    </div>
   </section>
   <section id="mind">
     <h2>머릿속 보기</h2>
@@ -111,6 +113,8 @@
       <div id="mWhy"></div>
     </div>
   </section>
+  </div>
+  <div id="page-train" class="page" role="tabpanel" aria-labelledby="tab-train" hidden>
   <section id="train">
     <h2>직접 키우기</h2>
     <div class="row">
@@ -119,6 +123,18 @@
       <button id="fromSave" type="button" hidden>지난번 AI 이어 키우기</button>
       <button id="hold" type="button" hidden>연습 멈추기</button>
       <button id="toLook" type="button" hidden>미리 훈련한 AI 보기</button>
+    </div>
+    <div id="live" hidden>
+      <h3>지금 배우는 중</h3>
+      <p class="key"><span class="s">도깨비가 잡은 비율</span><span class="h">토끼가 버틴 비율</span></p>
+      <div id="plot"><svg id="chart" role="img" aria-label="연습 판 수에 따른 실력 그래프"></svg><div id="tip" hidden></div></div>
+      <dl id="nums">
+        <div><dt>연습한 판</dt><dd id="nGames">0</dd></div>
+        <div><dt>1초에</dt><dd id="nRate">0판</dd></div>
+        <div><dt>토끼가 벽에 박은 비율</dt><dd id="nBump">0%</dd></div>
+      </dl>
+      <p id="liveNote" class="note"></p>
+      <details><summary>숫자로 보기</summary><table><thead><tr><th>연습한 판</th><th>잡은 비율</th><th>버틴 비율</th></tr></thead><tbody id="rows"></tbody></table></details>
     </div>
     <p id="trainNote" class="note">이 컴퓨터가 직접 가르쳐요. 화면 뒤에서 수십 판씩 한꺼번에 연습하고, 마당에는 지금 막 배운 AI가 나와요.</p>
     <p class="note" data-game="fort" hidden>요새는 배우기 어려워요. 제가 훈련했을 때는 약 4만 판째에야 문을 막기 시작했어요.</p>
@@ -137,30 +153,33 @@
     <div id="presets" role="group" aria-label="점수 규칙 고르기"></div>
     <details id="fine"><summary>점수 직접 정하기</summary><div id="sliders"></div></details>
   </section>
+  </div>
   <section id="about">
     <details><summary>어떻게 배우나요</summary>
       <p>도깨비와 토끼는 저마다 작은 신경망 하나로 움직여요. 쫓아가라, 숨으라는 명령은 코드에 없어요. 주변 벽까지의 거리와 마지막으로 본 상대 위치 같은 값만 보고 어느 쪽으로 갈지 고르고, 점수가 오른 선택을 조금씩 더 자주 하게 돼요. 이 방식을 강화학습(PPO)이라고 해요.</p>
-      <p>도깨비 둘은 앞쪽 부채꼴만 볼 수 있고 토끼보다 조금 느려요. 토끼 셋은 사방을 봐요. 도깨비가 <span data-game="classic">5초</span><span data-game="fort" hidden>7초</span>를 센 뒤 30초 안에 셋을 다 잡으면 도깨비 승리예요.</p>
+      <p>도깨비 둘은 앞쪽 부채꼴만 볼 수 있고 토끼보다 조금 느려요. 토끼 셋은 사방을 봐요. 도깨비가 <span data-game="classic sound">5초</span><span data-game="fort" hidden>7초</span>를 센 뒤 30초 안에 셋을 다 잡으면 도깨비 승리예요.</p>
       <p data-game="fort" hidden>요새 놀이의 토끼는 문이 둘 있는 구석방에서 시작해요. 토끼가 잡았다 놓은 상자는 받쳐져서 도깨비 하나로는 안 밀리고, 둘이 같이 밀면 천천히 밀려요. 토끼가 안에서 잡고 있으면 둘이 밀어도 버텨요.</p>
+      <p data-game="sound" hidden>소리 놀이는 어두워서 서로 4.5칸까지만 봐요. 대신 뛰면 12칸 안에서 들려요. 벽 너머에서도 들리지만, 멀수록 어디인지 대충만 알아요. 살금살금 걸으면 4분의 3 빠르기이고 소리가 안 나요.</p>
       <p>실력은 늘 똑같은 상대와 붙여서 재요. 그래야 상대가 같이 늘어도 진짜로 늘었는지 알 수 있어요.</p>
     </details>
   </section>
 </aside>
 <div id="toast" role="status" hidden></div>
-<script src="vendor/three.min.js?v=4"></script>
-<script src="src/part.js?v=4"></script>
-<script src="src/kernel.js?v=4"></script>
-<script src="src/sim.js?v=4"></script>
-<script src="src/net.js?v=4"></script>
-<script src="src/worker.js?v=4"></script>
-<script src="src/render.js?v=4"></script>
-<script src="src/flat.js?v=4"></script>
-<script src="src/mind.js?v=4"></script>
-<script src="src/play.js?v=4"></script>
-<script src="src/sound.js?v=4"></script>
-<script src="data/brains.js?v=4"></script>
-<script src="data/fort.js?v=4"></script>
-<script src="src/gym.js?v=4"></script>
-<script src="src/app.js?v=4"></script>
+<script src="vendor/three.min.js?v=5"></script>
+<script src="src/part.js?v=5"></script>
+<script src="src/kernel.js?v=5"></script>
+<script src="src/sim.js?v=5"></script>
+<script src="src/net.js?v=5"></script>
+<script src="src/worker.js?v=5"></script>
+<script src="src/render.js?v=5"></script>
+<script src="src/flat.js?v=5"></script>
+<script src="src/mind.js?v=5"></script>
+<script src="src/play.js?v=5"></script>
+<script src="src/sound.js?v=5"></script>
+<script src="data/brains.js?v=5"></script>
+<script src="data/fort.js?v=5"></script>
+<script src="data/sound.js?v=5"></script>
+<script src="src/gym.js?v=5"></script>
+<script src="src/app.js?v=5"></script>
 </body>
 </html>

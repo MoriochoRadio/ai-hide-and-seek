@@ -43,3 +43,9 @@ test('요새: 받쳐 둔 상자는 도깨비 하나로 안 밀리고, 둘이면 
   assert.equal(run(false, false, 40).bx[0], -2); const slow = run(true, false, 8); assert.ok(slow.bx[0] < -2 && slow.bx[0] > -2.6, '천천히 ' + slow.bx[0]); assert.ok(run(true, false, 60).safeCount() < 3, '결국 뚫림'); assert.ok(Math.abs(run(true, true, 40).bx[0] + 2) < 1e-9, '버팀');
   const e = fortEnv(3); e.held[2] = 1; e.grab(2, false); assert.equal(e.lock[1], 1, '놓으면 받쳐짐'); e.reset(); assert.equal(e.lock[1], 0);
 });
+test('소리: 뛰면 벽 너머에도 들리고 살금살금은 안 들린다. 멀면 안 들린다', () => {
+  const run = (gait, d, wall) => { const e = new HS.Env(new HS.Yard(wall ? [[0, 0, 0.8, 8]] : []), Object.assign({}, HS.SOUND_RULES), 1); e.t = e.hideSteps; e.x.set([-d / 2, -9, d / 2, 9, 9]); e.z.set([0, -9, 0, 9, 8]); e.a.fill(Math.PI / 2); e.look(); e.step([6, 6, 6 + gait, 6, 6]); return e.ear.slice(0, 4); };
+  for (const wall of [false, true]) { const h = run(2, 6, wall); assert.equal(h[3], 0); assert.ok(Math.abs(h[0] - 3) < 1.6 && h[2] > 0.4); assert.ok(run(1, 6, wall)[3] > 50, '살금살금'); assert.ok(run(0, 6, wall)[3] > 50, '멈춤'); }
+  assert.ok(run(2, 13, false)[3] > 50, '너무 멂');
+  const e = new HS.Env(new HS.Yard(HS.DEFAULT_WALLS), HS.SOUND_RULES, 3), o = new Float32Array(300), P = HS.SPECS.sound; for (let t = 0; t < 200; t++) e.step([5, 8, 5, 4, 8]); assert.equal(e.observe(1, o, 0), P.s); assert.equal(e.observe(4, o, 0), P.h); assert.ok(o.every(v => Math.abs(v) <= 2.01)); assert.equal(HS.LAYOUT('s', P).ear[1] + 1, P.s); assert.equal(HS.LAYOUT('h', P).ear[1] + 1, P.h);
+});

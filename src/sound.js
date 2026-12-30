@@ -47,8 +47,8 @@
       if (!this.on) return; const heard = [];
       for (let i = 0; i < HS.NA; i++) {
         if (env.out[i] || env.moved[i] < 0.1 || (env.hiding && i < HS.NS)) continue; this.walk[i] += env.moved[i]; if (this.walk[i] < (i < HS.NS ? 2.6 : 2)) continue; this.walk[i] = 0;
-        if (i === me) { this.play('patter', 0.05); continue; }
-        const at = HS.Sound.where(env, me, yaw, env.x[i], env.z[i]), v = Math.max(0, 1 - at[2] / HEAR), open = env.yard.sees(env.x[me], env.z[me], env.x[i], env.z[i]); if (!v) continue;
+        if (i === me) { this.play('patter', env.hear ? (env.loud[i] ? 0.16 : 0.015) : 0.05); continue; } if (env.hear && !env.loud[i]) continue;
+        const at = HS.Sound.where(env, me, yaw, env.x[i], env.z[i]), v = Math.max(0, 1 - at[2] / (env.rules.hearD || HEAR)), open = env.yard.sees(env.x[me], env.z[me], env.x[i], env.z[i]); if (!v) continue;
         this.play(i < HS.NS ? 'stomp' : 'patter', (i < HS.NS ? 0.95 : 0.35) * v * (open ? 1 : 0.75), at, open ? 0 : 620); if ((i < HS.NS) !== (me < HS.NS)) heard.push({ i, at });
       }
       if (env.nb && env.slid) for (let k = 0; k < env.nb; k++) if (env.slid[k] > 0.05 && env.t % 2 === 0) { const at = HS.Sound.where(env, me, yaw, env.bx[k], env.bz[k]), v = Math.max(0, 1 - at[2] / HEAR); this.play('scrape', 0.6 * v, at, 900); }
