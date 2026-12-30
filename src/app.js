@@ -307,7 +307,7 @@
   function drawHabit() {
     if (play && play.day) return; const on = $('habitOn').checked, n = habit.rounds(G.tag).length, L = habit.spots(G.tag); $('habit').hidden = !on; if (!on) return;
     $('habitMap').innerHTML = yardMap(G.walls, L); $('habitClear').hidden = !n; $('habitList').innerHTML = L.map(s => '<li>' + HS.zone(s.x, s.z) + ': 최근 ' + s.of + '판 중 ' + s.n + '판</li>').join('');
-    $('habitText').textContent = !canHabit() ? '담장을 옮긴 마당에서는 쉬어요. 처음 담장으로 돌리면 다시 외워요.' : !n ? '아직 외운 것이 없어요. 토끼로 두 판만 뛰면 외우기 시작해요.' : !L.length ? n + '판을 봤어요. 아직 두 번 넘게 숨은 곳이 없어요.' : '다음 판에 도깨비가 이 순서로 뒤져요.';
+    $('habitText').textContent = !canHabit() ? '담장을 옮긴 마당에서는 쉬어요. 처음 담장으로 돌리면 다시 외워요.' : !n ? '아직 외운 것이 없어요. 토끼로 두 판만 뛰면 외우기 시작해요.' : !L.length ? n + '판을 봤어요. 아직 두 번 이상 숨은 곳이 없어요.' : '다음 판에 도깨비가 이 순서로 뒤져요.';
   }
   $('habitOn').onchange = () => { try { store.setItem('ai-sullae-habit-on', $('habitOn').checked ? '1' : ''); } catch (e) { /* 저장 못 해도 계속 */ } bestLine(); };
   $('habitClear').onclick = () => { habit.clear(); if (play && play.hunt) play.hunt = new HS.Hunt([], 0); drawHabit(); toast('도깨비가 외운 버릇을 지웠어요.'); };
