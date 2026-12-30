@@ -14,7 +14,7 @@ HS_PART(function (root) {
     const go = ms => { if (!busy) { busy = true; later(tick, ms || 0); } };
     return m => {
       if (m.cmd === 'init') {
-        L = new HS.Learner(Object.assign({ side: m.side, seed: m.seed }, m.opt)); if (m.walls || m.rules) L.setWorld(m.walls, m.rules);
+        L = new HS.Learner(Object.assign({ side: m.side, seed: m.seed }, m.opt)); if (m.walls || m.rules) L.setWorld(m.walls, m.rules); if (L.o.otherWalls) L.o.other = new HS.Yard(L.o.otherWalls);
         if (m.vary) L.vary = m.vary; if (m.brain) L.set(m.brain); if (m.opp) L.setOpponent(m.opp);
         post({ type: 'ready', side: m.side, kind: L.heap.kind, pi: L.pi.get(), vf: L.vf.get() });
       } else if (!L) return;

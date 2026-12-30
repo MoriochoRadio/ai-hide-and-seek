@@ -112,19 +112,19 @@ HS_PART(function (root) {
 
   // 화면에 보이는 판, 평가, 상대 역할에 쓰는 "행동만 하는" 뇌
   class Brain {
-    constructor(heap, side, cap) {
-      this.I = side === 's' ? HS.OBS_S : HS.OBS_H; this.cap = cap || 8; this.heap = heap; const H = HIDDEN;
-      this.net = new Net(heap, this.I, HS.ACTIONS);
+    constructor(heap, side, cap, spec) {
+      spec = spec || HS.SPECS.classic; this.I = spec[side]; this.A = spec.A; this.cap = cap || 8; this.heap = heap; const H = HIDDEN;
+      this.net = new Net(heap, this.I, this.A);
       this.x = heap.alloc(this.I * this.cap); this.h1 = heap.alloc(H * this.cap); this.h2 = heap.alloc(H * this.cap); this.o = heap.alloc(this.net.P * this.cap);
     }
     run(n) { this.net.forward(this.x, this.h1, this.h2, this.o, n); }
     // sharp: 1이면 배운 확률대로, 크면 더 확신 있게
     probs(row) {
-      const F = this.heap.F, p = this.o + row * this.net.P, q = new Float64Array(HS.ACTIONS); let mx = -1e9, sum = 0;
+      const F = this.heap.F, p = this.o + row * this.net.P, q = new Float64Array(this.A); let mx = -1e9, sum = 0;
       for (let a = 0; a < q.length; a++) mx = Math.max(mx, F[p + a]); for (let a = 0; a < q.length; a++) sum += q[a] = Math.exp(F[p + a] - mx);
       return q.map(v => v / sum);
     }
-    pick(row, rand, sharp) { return sample(this.heap.F, this.o + row * this.net.P, HS.ACTIONS, rand, sharp || 1); }
+    pick(row, rand, sharp) { return sample(this.heap.F, this.o + row * this.net.P, this.A, rand, sharp || 1); }
   }
   function sample(F, p, A, rand, sharp) {
     let mx = -1e9; for (let a = 0; a < A; a++) if (F[p + a] > mx) mx = F[p + a];
@@ -137,12 +137,12 @@ HS_PART(function (root) {
   class Learner {
     constructor(opt) {
       this.o = Object.assign({ side: 's', envs: 32, T: 96, mb: 512, epochs: 3, lr: 7e-4, gamma: 0.985, lam: 0.95, clip: 0.2, ent: 0.01, seed: 1, scatter: 0.3, forceJS: false, past: 0.3 }, opt);
-      const o = this.o, me = o.side === 's', H = HIDDEN;
+      const o = this.o, me = o.side === 's', H = HIDDEN, spec = this.spec = HS.SPECS[o.spec || 'classic'], fort = spec.id === 'fort';
       this.rand = HS.rng(o.seed * 7919 + (me ? 1 : 2));
       this.heap = new Heap(24, o.forceJS);
-      this.I = me ? HS.OBS_S : HS.OBS_H; this.n = me ? HS.NS : HS.NH; this.off = me ? 0 : HS.NS;
+      this.I = spec[o.side]; this.A = spec.A; this.n = me ? HS.NS : HS.NH; this.off = me ? 0 : HS.NS;
       this.oppN = me ? HS.NH : HS.NS; this.oppOff = me ? HS.NS : 0;
-      this.pi = new Net(this.heap, this.I, HS.ACTIONS, this.rand, 0.01, true);
+      this.pi = new Net(this.heap, this.I, this.A, this.rand, 0.01, true);
       this.vf = new Net(this.heap, this.I, 1, this.rand, 0.1, true);
       const rows = this.rows = o.envs * this.n;
       this.obs = new Float32Array((o.T + 1) * rows * this.I);
@@ -153,23 +153,23 @@ HS_PART(function (root) {
       const a = n => this.heap.alloc(n * cap);
       this.bx = a(this.I); this.h1 = a(H); this.h2 = a(H); this.lo = a(this.pi.P); this.dl = a(this.pi.P); this.d1 = a(H); this.d2 = a(H);
       this.k1 = a(H); this.k2 = a(H); this.vo = a(4); this.dv = a(4);
-      this.opp = [0, 1].map(() => new Brain(this.heap, me ? 'h' : 's', o.envs * this.oppN));
+      this.opp = [0, 1].map(() => new Brain(this.heap, me ? 'h' : 's', o.envs * this.oppN, spec));
       this.opp[0].net.init(this.rand, 0.01); this.opp[1].net.init(this.rand, 0.01);
       this.pool = []; this.iter = 0; this.games = 0; this.samples = 0; this.boost = 0; // 바뀐 직후 한동안은 새 수를 더 많이 시도
-      this.yards = [new HS.Yard(HS.DEFAULT_WALLS)]; this.rules = Object.assign({}, HS.DEFAULT_RULES);
+      this.yards = [new HS.Yard(fort ? HS.FORT.walls : HS.DEFAULT_WALLS)]; this.rules = Object.assign({}, fort ? HS.FORT_RULES : HS.DEFAULT_RULES);
       this.vary = 0; // 벽을 무작위로 바꾼 마당에서 연습하는 비율
-      this.envs = []; for (let e = 0; e < o.envs; e++) { const v = new HS.Env(this.yards[0], this.rules, o.seed * 1000 + e + (me ? 0 : 500)); v.scatter = o.scatter; this.envs.push(v); }
+      this.envs = []; for (let e = 0; e < o.envs; e++) { const v = new HS.Env(this.yards[0], this.rules, o.seed * 1000 + e + (me ? 0 : 500)); v.scatter = o.scatter; v.head = o.head || 0; this.envs.push(v); }
       this.acts = new Int32Array(HS.NA);
       // 처음부터 모든 판이 같은 박자로 끝나지 않게 흩어 놓음
       this.envs.forEach((v, e) => { v.reset(); });
       this.stats = null; this.clearStats();
     }
-    clearStats() { this.stats = { games: 0, caught: 0, surv: 0, len: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, seen: 0, live: 0, thaws: 0 }; }
+    clearStats() { this.stats = { games: 0, caught: 0, surv: 0, len: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, seen: 0, live: 0, thaws: 0, safe0: 0, hold: 0, boxH: 0, boxS: 0 }; }
     setWorld(walls, rules) {
       if (walls) { this.yards = [new HS.Yard(walls)]; }
       if (rules) Object.assign(this.rules, rules);
       this.boost = 60;
-      for (const v of this.envs) { v.yard = this.yards[0]; v.reset(); }
+      for (const v of this.envs) { v.ground = this.yards[0]; v.reset(); }
     }
     get() { return { pi: this.pi.get(), vf: this.vf.get() }; }
     set(b, keepAdam) {
@@ -183,7 +183,7 @@ HS_PART(function (root) {
       if (remember !== false) { if (this.pool.length < 24) this.pool.push(w.slice()); else this.pool[(this.rand() * this.pool.length) | 0] = w.slice(); }
     }
     collect() {
-      const o = this.o, N = o.envs, I = this.I, F = this.heap.F, n = this.n, rows = this.rows, r = this.rand, A = HS.ACTIONS;
+      const o = this.o, N = o.envs, I = this.I, F = this.heap.F, n = this.n, rows = this.rows, r = this.rand, A = this.A;
       const old = this.pool.length > 1 ? Math.round(N * o.past) : 0, split = N - old;
       if (old) this.opp[1].net.set(this.pool[(r() * this.pool.length) | 0]);
       for (let t = 0; t <= o.T; t++) {
@@ -219,8 +219,9 @@ HS_PART(function (root) {
           }
           if (done) {
             const s = this.stats, st = v.st; s.games++; this.games++; s.caught += HS.NH - st.left; s.surv += st.surv / HS.NH * HS.DT; s.len += v.t;
-            s.bumpS += st.bumpS; s.actS += st.actS; s.bumpH += st.bumpH; s.actH += st.actH; s.seen += st.seen; s.live += st.live; s.thaws += st.thaws;
-            if (this.vary > 0) v.yard = r() < this.vary ? HS.shuffleWalls(HS.DEFAULT_WALLS, r, 0.2 + 0.8 * r()) : this.yards[0];
+            s.bumpS += st.bumpS; s.actS += st.actS; s.bumpH += st.bumpH; s.actH += st.actH; s.seen += st.seen; s.live += st.live; s.thaws += st.thaws; s.safe0 += st.safe0; s.hold += st.hold; s.boxH += st.boxH; s.boxS += st.boxS;
+            if (this.o.other) v.ground = r() < this.o.otherP ? this.o.other : this.yards[0];
+            else if (this.vary > 0) v.ground = r() < this.vary ? HS.shuffleWalls(HS.DEFAULT_WALLS, r, 0.2 + 0.8 * r()) : this.yards[0];
             v.reset();
           }
         }
@@ -234,7 +235,7 @@ HS_PART(function (root) {
       }
     }
     learn() {
-      const o = this.o, F = this.heap.F, I = this.I, A = HS.ACTIONS, P = this.pi.P, idx = [], coef = o.ent * (1 + 3 * this.boost / 60); if (this.boost > 0) this.boost--;
+      const o = this.o, F = this.heap.F, I = this.I, A = this.A, P = this.pi.P, idx = [], coef = o.ent * (1 + 3 * this.boost / 60); if (this.boost > 0) this.boost--;
       for (let k = 0; k < this.mask.length; k++) if (this.mask[k]) idx.push(k);
       if (idx.length < 64) return null;
       let m = 0, s = 0; for (const k of idx) m += this.adv[k]; m /= idx.length; for (const k of idx) s += (this.adv[k] - m) ** 2; s = Math.sqrt(s / idx.length) + 1e-6;
@@ -274,11 +275,12 @@ HS_PART(function (root) {
   // 두 뇌를 붙여 여러 판을 치르고 성적을 냄
   function versus(sw, hw, opt) {
     const o = Object.assign({ games: 64, walls: HS.DEFAULT_WALLS, rules: HS.DEFAULT_RULES, seed: 5, envs: 16, heap: null }, opt);
-    const heap = o.heap || new Heap(4), top = heap.top;
-    const S = new Brain(heap, 's', o.envs * HS.NS), H = new Brain(heap, 'h', o.envs * HS.NH); S.net.set(sw); H.net.set(hw);
+    const heap = o.heap || new Heap(4), top = heap.top, spec = HS.specOf(o.rules);
+    const S = new Brain(heap, 's', o.envs * HS.NS, spec), H = new Brain(heap, 'h', o.envs * HS.NH, spec); S.net.set(sw); H.net.set(hw);
     const yard = new HS.Yard(o.walls), r = HS.rng(o.seed), envs = []; let started = 0, act = new Int32Array(HS.NA);
-    const sum = { games: 0, sweep: 0, caught: 0, surv: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, thaws: 0, pair: 0, pairN: 0, idle: 0, endT: 0 };
-    for (; started < Math.min(o.envs, o.games); started++) envs.push(new HS.Env(yard, o.rules, o.seed * 100003 + started));
+    const mk = () => { const v = new HS.Env(yard, o.rules, o.seed * 100003 + started); v.watch = !!o.watch; v.fixed = !!o.fixed; return v; };
+    const sum = { games: 0, sweep: 0, caught: 0, surv: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, thaws: 0, pair: 0, pairN: 0, idle: 0, endT: 0, safe0: 0, safe: 0, safeN: 0, hold: 0, boxH: 0, boxS: 0, breaks: 0 };
+    for (; started < Math.min(o.envs, o.games); started++) envs.push(mk());
     while (envs.length) {
       envs.forEach((v, e) => { for (let q = 0; q < HS.NS; q++) v.observe(q, heap.F, S.x + (e * HS.NS + q) * S.I); for (let q = 0; q < HS.NH; q++) v.observe(HS.NS + q, heap.F, H.x + (e * HS.NH + q) * H.I); });
       S.run(envs.length * HS.NS); H.run(envs.length * HS.NH);
@@ -289,13 +291,13 @@ HS_PART(function (root) {
       }
       for (let e = envs.length - 1; e >= 0; e--) if (envs[e].done) {
         const st = envs[e].st; sum.games++; sum.caught += HS.NH - st.left; sum.sweep += st.left === 0 ? 1 : 0; sum.surv += st.surv * HS.DT / HS.NH;
-        for (const k of ['seen', 'live', 'bumpS', 'actS', 'bumpH', 'actH', 'thaws', 'pair', 'pairN', 'idle', 'endT']) sum[k] += st[k];
-        if (started < o.games) envs[e] = new HS.Env(yard, o.rules, o.seed * 100003 + started++); else envs.splice(e, 1);
+        for (const k of ['seen', 'live', 'bumpS', 'actS', 'bumpH', 'actH', 'thaws', 'pair', 'pairN', 'idle', 'endT', 'safe0', 'safe', 'safeN', 'hold', 'boxH', 'boxS', 'breaks']) sum[k] += st[k];
+        if (started < o.games) { envs[e] = mk(); started++; } else envs.splice(e, 1);
       }
     }
     heap.top = top;
     const g = sum.games;
-    return { games: g, caught: sum.caught / g / HS.NH, sweep: sum.sweep / g, surv: sum.surv / g, seen: sum.seen / Math.max(1, sum.live), bumpS: sum.bumpS / Math.max(1, sum.actS), bumpH: sum.bumpH / Math.max(1, sum.actH), thaws: sum.thaws / g, pair: sum.pair / Math.max(1, sum.pairN), idle: sum.idle / Math.max(1, sum.actH), len: sum.endT / g * HS.DT };
+    return { games: g, caught: sum.caught / g / HS.NH, sweep: sum.sweep / g, surv: sum.surv / g, seen: sum.seen / Math.max(1, sum.live), bumpS: sum.bumpS / Math.max(1, sum.actS), bumpH: sum.bumpH / Math.max(1, sum.actH), thaws: sum.thaws / g, pair: sum.pair / Math.max(1, sum.pairN), idle: sum.idle / Math.max(1, sum.actH), len: sum.endT / g * HS.DT, safe0: sum.safe0 / g, safe: sum.safe / Math.max(1, sum.safeN), hold: sum.hold / Math.max(1, sum.actH), boxH: sum.boxH / g, boxS: sum.boxS / g, breaks: sum.breaks / g };
   }
 
   // 뇌를 짧은 글자로 저장하고 되살리기 (float16)

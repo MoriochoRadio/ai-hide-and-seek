@@ -14,7 +14,7 @@
       } catch (e) { this.plain = true; }
       // 워커를 못 쓰면 화면 사이사이에 조금씩 연습
       let dead = false; const run = HS.makeCoach(m => { if (!dead) send(m); }, (f, ms) => setTimeout(() => { if (!dead) f(); }, Math.max(ms, 40)));
-      return { post: m => { if (m.cmd === 'exam') setTimeout(() => { if (!dead) send(Object.assign({ type: 'exam', id: m.id }, HS.exam(Object.assign({}, m, { games: 12 })))); }, 60); else run(m.cmd === 'init' ? Object.assign({}, m, { opt: { envs: 8, T: 64, mb: 256 } }) : m); }, stop: () => { dead = true; } };
+      return { post: m => { if (m.cmd === 'exam') setTimeout(() => { if (!dead) send(Object.assign({ type: 'exam', id: m.id }, HS.exam(Object.assign({}, m, { games: 12 })))); }, 60); else run(m.cmd === 'init' ? Object.assign({}, m, { opt: Object.assign({}, m.opt, { envs: 8, T: 64, mb: 256 }) }) : m); }, stop: () => { dead = true; } };
     }
     fallback() { if (this.plain) return; this.plain = true; const s = this.state, r = this.running; this.stop(); if (s) this.start(s); if (!r) this.pause(); }
     // o: { s, h, sv, hv, gs, gh, walls, rules, refS, refH }
@@ -22,7 +22,7 @@
       this.stop(); this.state = o; this.running = true; this.now = { s: o.s, h: o.h, sv: o.sv, hv: o.hv, gs: o.gs, gh: o.gh }; this.base = { s: o.gs, h: o.gh }; this.world = { walls: o.walls, rules: o.rules }; this.dirty = true;
       for (const side of ['s', 'h']) {
         const c = this.coach[side] = this.spawn(side), other = side === 's' ? o.h : o.s;
-        c.post({ cmd: 'init', side, seed: o.seed || 1, walls: o.walls, rules: o.rules, brain: { pi: o[side], vf: o[side + 'v'] }, opp: other });
+        c.post({ cmd: 'init', side, seed: o.seed || 1, opt: o.opt, walls: o.walls, rules: o.rules, brain: { pi: o[side], vf: o[side + 'v'] }, opp: other });
         c.post({ cmd: 'run', on: true });
       }
       this.coach.x = this.spawn('x'); this.exam();

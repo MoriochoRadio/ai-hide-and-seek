@@ -31,6 +31,11 @@
       g.strokeStyle = 'rgba(255,250,240,.8)'; g.lineWidth = 0.1 * S; dot(0, 0, 2.6); g.stroke();
       if (!env.hiding && !env.done) for (let s = 0; s < HS.NS; s++) { const p = pos[s]; if (p.hide) continue; const q = [[p.x, p.z]]; for (let j = 0; j <= 40; j++) { const t = p.a - HS.HALF_FOV + 2 * HS.HALF_FOV * j / 40, L = env.yard.ray(p.x, p.z, Math.cos(t), Math.sin(t), HS.VIEW); q.push([p.x + Math.cos(t) * L, p.z + Math.sin(t) * L]); } g.fillStyle = dark ? 'rgba(255,166,61,.42)' : 'rgba(232,50,31,.3)'; poly(q); g.fill(); }
       walls.forEach((w, i) => { g.fillStyle = 'rgba(0,0,0,.22)'; rect(w[0] + 0.3, w[1] + 0.35, w[2], w[3]); g.fill(); if (i === sel) { g.strokeStyle = '#ffd400'; g.lineWidth = 0.3 * S; rect(w[0], w[1], w[2] + 0.4, w[3] + 0.4); g.stroke(); } g.fillStyle = '#3c434d'; rect(w[0], w[1], w[2], w[3]); g.fill(); g.fillStyle = '#5a6470'; if (w[2] >= w[3]) rect(w[0], w[1], w[2], 0.16); else rect(w[0], w[1], 0.16, w[3]); g.fill(); });
+      for (let k = 0; k < env.nb; k++) { // 상자(요새 놀이)
+        const x = prev.bx[k] + (env.bx[k] - prev.bx[k]) * a, z = prev.bz[k] + (env.bz[k] - prev.bz[k]) * a, b = HS.BOX;
+        g.fillStyle = 'rgba(0,0,0,.22)'; rect(x + 0.18, z + 0.22, b, b); g.fill(); g.fillStyle = '#3b4048'; rect(x, z, b, b); g.fill(); g.fillStyle = '#b57440'; rect(x, z, b - 0.3, b - 0.3); g.fill(); g.fillStyle = '#e0b04a'; dot(x, z, 0.2); g.fill();
+        if (env.lock[k]) { g.fillStyle = '#ffd400'; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { dot(x + u * b * 0.52, z + v * b * 0.52, 0.16); g.fill(); } }
+      }
       if (show) for (const o of show.ghosts) if (o) { const v = Math.max(0.25, 1 - o.age / 10); g.globalAlpha = v; g.fillStyle = o.s ? 'rgba(229,64,44,.35)' : 'rgba(47,134,214,.35)'; g.strokeStyle = o.s ? '#e5402c' : '#2f86d6'; g.lineWidth = 0.12 * S; dot(o.x, o.z, 0.7); g.fill(); g.stroke(); g.globalAlpha = 1; }
       const md = show && show.mind;
       if (md) { const p = pos[md.i]; g.strokeStyle = '#fff'; g.lineWidth = 0.12 * S; dot(p.x, p.z, 0.85); g.stroke(); if (!env.out[md.i]) {

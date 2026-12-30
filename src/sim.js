@@ -20,10 +20,17 @@ HS_PART(function (root) {
   const OBS_S = SELF + OPP * NH + MATE * (NS - 1) + 8;
   const OBS_H = SELF + OPP * NS + MATE * (NH - 1);
 
+  // 상자(요새 놀이)
+  const NB = 3, BOXF = 7, BOX = 1.7;      // 상자 자리 셋, 상자 하나에 관찰값 일곱, 한 변 길이
+  const PUSH_H = 0.75, PUSH_S = 0.25, PRY = 0.35; // 상자를 밀 때 느려지는 정도(토끼, 도깨비, 받쳐 둔 상자를 둘이 밀 때)
+  // 놀이마다 신경망의 입력과 행동 수가 다름. 요새는 열 가지 움직임 x (상자 놓기, 잡기)
+  const SPECS = { classic: { id: 'classic', A: ACTIONS, s: OBS_S, h: OBS_H }, fort: { id: 'fort', A: ACTIONS * 2, s: OBS_S + BOXF * NB, h: OBS_H + BOXF * NB } };
+  const specOf = rules => (rules && rules.boxes ? SPECS.fort : SPECS.classic);
+
   // 관찰값에서 무엇이 어디에 들어 있는지 [시작, 끝)
-  const LAYOUT = side => {
-    const n = side === 's' ? NH : NS, m = (side === 's' ? NS : NH) - 1, a = SELF, b = a + OPP * n, c = b + MATE * m;
-    return { rays: [0, RAYS], self: [RAYS, SELF], opp: [a, b], mate: [b, c], stale: side === 's' ? [c, c + 8] : null, opps: n, oppSize: OPP };
+  const LAYOUT = (side, spec) => {
+    const n = side === 's' ? NH : NS, m = (side === 's' ? NS : NH) - 1, a = SELF, b = a + OPP * n, c = b + MATE * m, d = side === 's' ? c + 8 : c;
+    return { rays: [0, RAYS], self: [RAYS, SELF], opp: [a, b], mate: [b, c], stale: side === 's' ? [c, d] : null, box: spec && spec.id === 'fort' ? [d, d + BOXF * NB] : null, opps: n, oppSize: OPP, boxSize: BOXF };
   };
 
   // 처음 배치. [x, z, 가로, 세로]
@@ -34,6 +41,16 @@ HS_PART(function (root) {
     [1.5, 6, 4.4, 0.8], [5.8, 3.6, 0.8, 4],
     [1.2, -7, 0.8, 2.6], [2.2, 2, 2.6, 0.8]
   ];
+
+  // 요새 놀이 마당: 구석방 하나에 문이 둘(또는 하나)
+  const T = 0.8, DW = 1.9, outside = [[5, -6.5, T, 4], [7.2, -1.5, 3.2, T], [5.8, 4.2, T, 4], [-4.5, 5.5, T, 4.4], [1.2, 6.4, 4, T]];
+  const seg = (a, b) => [(a + b) / 2, b - a];
+  const side1 = (() => { const [c, l] = seg(-HALF, -6 - DW / 2), [d, m] = seg(-6 + DW / 2, -2 + T / 2); return [[-2, c, T, l], [-2, d, T, m]]; })();
+  const side2 = (() => { const [c, l] = seg(-HALF, -6 - DW / 2), [d, m] = seg(-6 + DW / 2, -2 - T / 2); return [[c, -2, l, T], [d, -2, m, T]]; })();
+  const FORT = {
+    walls: side1.concat(side2, outside), walls1: side1.concat([[-HALF + (HALF - 2 - T / 2) / 2, -2, HALF - 2 - T / 2, T]], outside),
+    boxes: [[-4.6, -6], [-6, -4.6], [2.5, 2.5]], doors: [[-2.35, -6], [-6, -2.35]], den: [-HALF, -2 - T / 2, -HALF, -2 - T / 2]
+  };
 
   const DEFAULT_RULES = {
     hSeen: 1,      // 도망자: 들키는 동안 감점
@@ -47,6 +64,12 @@ HS_PART(function (root) {
     roundTime: 30, // 찾는 시간(초)
     thaw: 0        // 1이면 얼음땡: 친구가 건드리면 풀려남
   };
+
+  // 요새 놀이 기본 규칙
+  const FORT_RULES = Object.assign({}, DEFAULT_RULES, { boxes: FORT.boxes, den: FORT.den, hideTime: 7 });
+
+  // 요새 놀이를 가르칠 때 쓰는 값. head: 이 비율의 판은 상자가 문 가까이에서 시작(연습에서만), gamma: 더 먼 앞일까지 셈
+  const FORT_OPT = { spec: 'fort', head: 0.5, gamma: 0.994 };
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -71,6 +94,24 @@ HS_PART(function (root) {
         this.box[i * 4 + 2] = w[1] - w[3] / 2; this.box[i * 4 + 3] = w[1] + w[3] / 2;
       });
       this.findFree();
+    }
+    // 벽은 같고 상자 자리가 덧붙은 사본. 상자는 판마다 움직이므로 판마다 따로 가짐
+    withBoxes(m) { const y = Object.create(Yard.prototype); Object.assign(y, this); y.walln = this.n; y.n = this.n + m; y.box = new Float64Array(y.n * 4); y.box.set(this.box); return y; }
+    setBox(k, x, z) { const b = (this.walln + k) * 4, h = BOX / 2, B = this.box; B[b] = x - h; B[b + 1] = x + h; B[b + 2] = z - h; B[b + 3] = z + h; }
+    // 상자 k를 (x,z)에 놓을 수 있나
+    boxFits(k, x, z) {
+      const h = BOX / 2, me = this.walln + k, B = this.box; if (Math.abs(x) > HALF - h || Math.abs(z) > HALF - h) return false;
+      for (let i = 0, b = 0; i < this.n; i++, b += 4) if (i !== me && x + h > B[b] + 1e-6 && x - h < B[b + 1] - 1e-6 && z + h > B[b + 2] + 1e-6 && z - h < B[b + 3] - 1e-6) return false;
+      return true;
+    }
+    // 여러 출발점에서 걸어서 닿을 수 있는 칸. 칸이 크면 좁은 틈을 막혔다고 잘못 보므로 0.2 간격으로 촘촘히
+    reach(from) {
+      const N = 100, K = 3, s = ARENA / N, ok = new Uint8Array(N * N), seen = new Uint8Array(N * N), list = [], at = (x, z) => Math.min(N - 1, Math.max(0, ((z + HALF) / s) | 0)) * N + Math.min(N - 1, Math.max(0, ((x + HALF) / s) | 0));
+      for (let c = 0; c < N * N; c++) ok[c] = this.clear(-HALF + (c % N + 0.5) * s, -HALF + (((c / N) | 0) + 0.5) * s, RADIUS - 0.08) ? 1 : 0;
+      const add = c => { if (ok[c] && !seen[c]) { seen[c] = 1; list.push(c); } };
+      for (const [x, z] of from) for (let dx = -K; dx <= K; dx++) for (let dz = -K; dz <= K; dz++) if (Math.abs(x + dx * s) < HALF && Math.abs(z + dz * s) < HALF && this.sees(x, z, x + dx * s, z + dz * s)) add(at(x + dx * s, z + dz * s));
+      for (let q = 0; q < list.length; q++) { const c = list[q], i = c % N, j = (c / N) | 0; if (i) add(c - 1); if (i < N - 1) add(c + 1); if (j) add(c - N); if (j < N - 1) add(c + N); }
+      return (x, z) => { for (let dx = -K; dx <= K; dx++) for (let dz = -K; dz <= K; dz++) { const u = x + dx * s, v = z + dz * s; if (Math.abs(u) < HALF && Math.abs(v) < HALF && seen[at(u, v)] && this.sees(x, z, u, v)) return true; } return false; };
     }
     // 캐릭터가 설 수 있고 서로 오갈 수 있는 칸들(가장 넓은 덩어리)
     findFree() {
@@ -126,7 +167,9 @@ HS_PART(function (root) {
 
   class Env {
     constructor(yard, rules, seed) {
-      this.yard = yard; this.rules = rules; this.rand = rng(seed || 1);
+      this.rules = rules; this.rand = rng(seed || 1);
+      this.nb = rules.boxes ? rules.boxes.length : 0; this.bx = new Float64Array(NB); this.bz = new Float64Array(NB); this.held = new Int8Array(NA).fill(-1); this.lock = new Uint8Array(NB); this.fixed = false; // fixed: 상자를 못 움직이게(비교 실험용)
+      this.ground = yard;
       this.x = new Float64Array(NA); this.z = new Float64Array(NA); this.a = new Float64Array(NA);
       this.moved = new Float64Array(NA); this.bump = new Uint8Array(NA);
       this.out = new Uint8Array(NA);          // 잡힌 도망자
@@ -138,19 +181,34 @@ HS_PART(function (root) {
       this.rew = new Float64Array(NA);
       this.rayBuf = new Float64Array(NA * RAYS);
       this.events = [];
+      this.head = 0;                          // 이 확률로 상자가 문 가까이에서 시작(학습용)
       this.scatter = 0;                       // 이 확률로 아무 데서나 시작(학습용)
       this.reset();
     }
+    // 새 마당을 주면 상자 자리까지 붙여서 씀
+    set ground(y) { this.base = y; this.yard = this.nb ? y.withBoxes(this.nb) : y; for (let k = 0; k < this.nb; k++) this.yard.setBox(k, this.bx[k] || 50 + k * 5, this.bz[k] || 50); }
+    // near: 0이면 문 안, 1이면 원래 자리
+    placeBoxes(spread, near) {
+      const r = this.rand, y = this.yard, L = this.rules.boxes; this.held.fill(-1); this.lock.fill(0);
+      for (let k = 0; k < this.nb; k++) y.setBox(k, 50 + k * 5, 50);
+      for (let k = 0; k < this.nb; k++) for (let t = 0; t < 40; t++) {
+        const w = FORT.doors[k] ? spread : spread * 3, d = near < 1 && FORT.doors[k], u = t > 10 ? 1 : near; let x = (d ? d[0] + (L[k][0] - d[0]) * u : L[k][0]) + (r() - 0.5) * w * (d ? u : 1), z = (d ? d[1] + (L[k][1] - d[1]) * u : L[k][1]) + (r() - 0.5) * w * (d ? u : 1); if (t > 30) { x = (r() - 0.5) * 16; z = (r() - 0.5) * 16; }
+        if (y.boxFits(k, x, z) || t === 39) { this.bx[k] = x; this.bz[k] = z; y.setBox(k, x, z); break; }
+      }
+    }
     reset() {
-      const r = this.rand, y = this.yard, R = this.rules, any = r() < this.scatter;
+      const near = this.nb && this.head && this.rand() < this.head ? this.rand() : 1; if (this.nb) { this.placeBoxes(0.8, near); if (near < 0.4 && this.rand() < 0.5) this.lock[0] = this.lock[1] = 1; }
+      const r = this.rand, y = this.yard, R = this.rules, any = near === 1 && r() < this.scatter;
       this.t = 0; this.done = false;
-      this.hideSteps = any ? Math.floor(r() * R.hideTime / DT) : Math.round(R.hideTime / DT);
+      this.hideSteps = any || near < 1 ? Math.floor(r() * R.hideTime / DT) : Math.round(R.hideTime / DT);
       this.maxSteps = this.hideSteps + Math.round(R.roundTime / DT);
       for (let i = 0; i < NA; i++) {
         let p, ok = false;
-        const pool = any ? y.spots : y.near;
-        for (let k = 0; k < 60 && !ok; k++) {
+        const pool = any ? y.spots : i >= NS && R.den ? y.spots : y.near, D = !any && i >= NS && R.den;
+        for (let k = 0; k < (this.nb ? 400 : 60) && !ok; k++) {
           p = pool[(r() * pool.length) | 0] || [0, 0]; ok = true;
+          if (D && k < 390 && (p[0] < D[0] || p[0] > D[1] || p[1] < D[2] || p[1] > D[3])) { ok = false; continue; }
+          if (this.nb && !y.clear(p[0], p[1], RADIUS)) { ok = false; continue; }
           for (let j = 0; j < i; j++) {
             const min = any && i >= NS && j < NS ? 3 : 0.95;
             if (Math.hypot(p[0] - this.x[j], p[1] - this.z[j]) < min) { ok = false; break; }
@@ -162,7 +220,7 @@ HS_PART(function (root) {
       for (let h = 0; h < NH; h++) { this.memS[h * 3] = this.x[NS + h]; this.memS[h * 3 + 1] = this.z[NS + h]; this.memS[h * 3 + 2] = 0; }
       for (let s = 0; s < NS; s++) { this.memH[s * 3] = this.x[s]; this.memH[s * 3 + 1] = this.z[s]; this.memH[s * 3 + 2] = 0; }
       this.stale.fill(1);
-      this.st = { steps: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, caught: 0, thaws: 0, surv: 0, pair: 0, pairN: 0, idle: 0, endT: 0 };
+      this.st = { steps: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, caught: 0, thaws: 0, surv: 0, pair: 0, pairN: 0, idle: 0, endT: 0, safe0: 0, safe: 0, safeN: 0, hold: 0, boxH: 0, boxS: 0, breaks: 0 }; this.wasSafe = 0;
       this.caughtAt = new Float64Array(NH).fill(-1);
       this.events.length = 0;
       this.look();
@@ -211,7 +269,7 @@ HS_PART(function (root) {
     step(act) {
       const R = this.rules, y = this.yard, X = this.x, Z = this.z, A = this.a, rew = this.rew, st = this.st;
       rew.fill(0); this.events.length = 0;
-      const hiding = this.hiding;
+      const hiding = this.hiding; if (this.nb) this.want = [0, 0, 0, 0, 0];
       const before = new Float64Array(NS).fill(-1), who = new Int8Array(NS).fill(-1);
       for (let s = 0; s < NS; s++) for (let h = 0; h < NH; h++) if (this.vis[s * NH + h] === 1) {
         const d = Math.hypot(X[NS + h] - X[s], Z[NS + h] - Z[s]);
@@ -220,9 +278,10 @@ HS_PART(function (root) {
       for (let i = 0; i < NA; i++) {
         this.bump[i] = 0; this.moved[i] = 0;
         if (this.out[i] || (i < NS && hiding)) continue;
-        const go = act[i] % 2, turn = TURNS[(act[i] / 2) | 0];
+        const mv = act[i] % ACTIONS, go = mv % 2, turn = TURNS[(mv / 2) | 0];
         A[i] += turn; if (A[i] > Math.PI) A[i] -= 2 * Math.PI; else if (A[i] < -Math.PI) A[i] += 2 * Math.PI;
         const v = 3.6 * (i < NS ? R.seekerSpeed : 1) * DT;
+        if (this.nb) { this.want[i] = go ? v : 0; this.grab(i, act[i] >= ACTIONS); continue; }
         if (go) {
           const ox = X[i], oz = Z[i];
           X[i] += Math.cos(A[i]) * v; Z[i] += Math.sin(A[i]) * v;
@@ -231,6 +290,7 @@ HS_PART(function (root) {
           this.moved[i] = m / v; if (m < v * 0.5) this.bump[i] = 1;
         }
       }
+      if (this.nb) this.moveAll(hiding);
       // 겹친 캐릭터끼리 살짝 밀어냄
       for (let i = 0; i < NA; i++) for (let j = i + 1; j < NA; j++) {
         if (this.out[i] || this.out[j] || (i < NS) !== (j < NS)) continue;
@@ -242,7 +302,7 @@ HS_PART(function (root) {
         const j = NS + h; if (this.out[j]) continue;
         for (let s = 0; s < NS; s++) {
           if (Math.hypot(X[j] - X[s], Z[j] - Z[s]) < CATCH && y.sees(X[s], Z[s], X[j], Z[j])) {
-            this.out[j] = 1; this.caughtAt[h] = this.t; st.caught++;
+            this.out[j] = 1; this.held[j] = -1; this.caughtAt[h] = this.t; st.caught++;
             for (let q = 0; q < NS; q++) rew[q] += (q === s ? 2 : 1) * R.sCatch;
             rew[j] -= 3 * R.hCaught;
             for (let q = 0; q < NH; q++) if (q !== h && !this.out[NS + q]) rew[NS + q] -= 0.4 * R.hCaught;
@@ -289,10 +349,60 @@ HS_PART(function (root) {
         rew[s] += r; st.actS++; st.bumpS += this.bump[s];
       }
       st.steps++;
+      if (this.nb && live && (this.t === this.hideSteps || (!hiding && this.watch && this.t % 16 === 0))) this.fort(live);
       if (live === 0 || this.t >= this.maxSteps) {
         this.done = true; this.win = live === 0 ? 's' : 'h'; st.left = live; st.endT = this.t;
       }
       return this.done;
+    }
+    // 도깨비가 걸어서 닿을 수 없는 토끼가 몇이나 되나 (요새가 정말 막혔는지)
+    safeCount() { const can = this.yard.reach([[this.x[0], this.z[0]], [this.x[1], this.z[1]]]); let n = 0; for (let h = 0; h < NH; h++) if (!this.out[NS + h] && !can(this.x[NS + h], this.z[NS + h])) n++; return n; }
+    fort(live) { const n = this.safeCount(), st = this.st; if (this.t === this.hideSteps) st.safe0 = n / NH; st.safe += n / live; st.safeN++; if (this.wasSafe && !n) st.breaks++; this.wasSafe = n; }
+    // 캐릭터에서 상자 k의 가장 가까운 점까지 [거리, 그쪽 방향]
+    toBox(i, k) { const h = BOX / 2, dx = Math.max(this.bx[k] - h, Math.min(this.x[i], this.bx[k] + h)) - this.x[i], dz = Math.max(this.bz[k] - h, Math.min(this.z[i], this.bz[k] + h)) - this.z[i], d = Math.sqrt(dx * dx + dz * dz) || 1e-6; return [d, dx / d, dz / d]; }
+    // 토끼가 잡았다 놓은 상자는 받쳐 둔 상자가 되어, 도깨비 하나로는 안 밀림
+    // 상자가 아직 문을 막고 있나
+    toDoor(k) { return FORT.doors.some(d => Math.abs(this.bx[k] - d[0]) < 1.1 && Math.abs(this.bz[k] - d[1]) < 1.1); }
+    grab(i, on) {
+      if (!on || this.fixed) { if (i >= NS && this.held[i] >= 0) this.lock[this.held[i]] = 1; this.held[i] = -1; return; }
+      if (this.held[i] >= 0) { if (this.toBox(i, this.held[i])[0] < RADIUS + 0.6) return; this.held[i] = -1; }
+      let bd = RADIUS + 0.35; const c = Math.cos(this.a[i]), s = Math.sin(this.a[i]);
+      for (let k = 0; k < this.nb; k++) { const [d, x, z] = this.toBox(i, k); if (d < bd && x * c + z * s > 0.2) { bd = d; this.held[i] = k; } }
+    }
+    // 상자를 (dx,dz)만큼. 문틀에 살짝 걸리면 비스듬히 미끄러져 들어감
+    slide(k, dx, dz) {
+      const y = this.yard, x0 = this.bx[k], z0 = this.bz[k]; let x = x0, z = z0;
+      for (const f of [1, 0.5, 0.2]) if (dx && y.boxFits(k, x + dx * f, z)) { x += dx * f; break; } else if (f === 0.2 && dx) for (const n of [0.12, -0.12, 0.24, -0.24, 0.36, -0.36]) if (y.boxFits(k, x + dx, z + n) && y.boxFits(k, x, z + Math.sign(n) * 0.12)) { z += Math.sign(n) * 0.12; break; }
+      for (const f of [1, 0.5, 0.2]) if (dz && y.boxFits(k, x, z + dz * f)) { z += dz * f; break; } else if (f === 0.2 && dz) for (const n of [0.12, -0.12, 0.24, -0.24, 0.36, -0.36]) if (y.boxFits(k, x + n, z + dz) && y.boxFits(k, x + Math.sign(n) * 0.12, z)) { x += Math.sign(n) * 0.12; break; }
+      this.bx[k] = x; this.bz[k] = z; y.setBox(k, x, z); return [x - x0, z - z0];
+    }
+    // 상자가 있는 마당의 움직임. 토끼가 잡고 버티면 도깨비 하나로는 못 밀고, 둘이면 천천히 밀림
+    moveAll(hiding) {
+      const X = this.x, Z = this.z, A = this.a, W = this.want, held = this.held, touch = new Int8Array(NA).fill(-1), st = this.st, y = this.yard;
+      for (let i = 0; i < NA; i++) if (!this.out[i] && held[i] < 0 && W[i] && !this.fixed) for (let k = 0; k < this.nb; k++) { const [d, x, z] = this.toBox(i, k); if (d < RADIUS + 0.06 && x * Math.cos(A[i]) + z * Math.sin(A[i]) > 0.35) touch[i] = k; }
+      for (let k = 0; k < this.nb; k++) {
+        const F = [[0, 0, 0], [0, 0, 0]]; // 도깨비, 토끼: 힘, 방향 x, z
+        for (let i = 0; i < NA; i++) {
+          if (this.out[i] || (i < NS && hiding)) continue; const g = F[i < NS ? 0 : 1], h = held[i] === k; if (!h && (touch[i] !== k || (i >= NS && this.lock[k]))) continue; // 받쳐 둔 상자는 토끼도 잡아야 움직임
+          if (h) { if (i >= NS || W[i]) g[0]++; g[1] += Math.cos(A[i]) * W[i]; g[2] += Math.sin(A[i]) * W[i]; }
+          else { const [, x, z] = this.toBox(i, k); g[0]++; if (Math.abs(x) >= Math.abs(z)) g[1] += Math.sign(x) * W[i]; else g[2] += Math.sign(z) * W[i]; }
+        }
+        const [S, H] = F; let dx = 0, dz = 0; if (S[0] && this.lock[k]) H[0]++;
+        if (S[0] && H[0]) { const n = S[0] - H[0]; if (n > 0) { const p = PUSH_S * n * (this.lock[k] ? PRY : 1); dx = S[1] / S[0] * p; dz = S[2] / S[0] * p; } else if (n < 0) { dx = H[1] / H[0] * PUSH_S * -n; dz = H[2] / H[0] * PUSH_S * -n; } }
+        else if (S[0]) { dx = S[1] * PUSH_S; dz = S[2] * PUSH_S; } else if (H[0]) { dx = H[1] / H[0] * PUSH_H; dz = H[2] / H[0] * PUSH_H; }
+        if (!dx && !dz) continue;
+        const sx = X.slice(), sz = Z.slice(), bx = this.bx[k], bz = this.bz[k], [mx, mz] = this.slide(k, dx, dz); if (!mx && !mz) continue;
+        for (let i = 0; i < NA; i++) if (!this.out[i] && held[i] === k) { X[i] += mx; Z[i] += mz; }
+        let bad = false; for (let i = 0; i < NA && !bad; i++) if (!this.out[i]) { this.push(i); bad = !y.clear(X[i], Z[i], RADIUS - 0.08); }
+        if (bad) { X.set(sx); Z.set(sz); this.bx[k] = bx; this.bz[k] = bz; y.setBox(k, bx, bz); continue; } // 누군가 끼면 안 움직임
+        const m = Math.hypot(mx, mz); if (H[0] && !(S[0] > H[0])) st.boxH += m; else { st.boxS += m; if (S[0] && !this.toDoor(k)) this.lock[k] = 0; }
+        for (let i = 0; i < NA; i++) if (held[i] === k && W[i]) this.moved[i] = Math.min(1, m / W[i]);
+      }
+      for (let i = 0; i < NA; i++) {
+        if (this.out[i] || (i < NS && hiding)) continue; if (held[i] >= 0) { if (i >= NS) st.hold++; continue; } const v = W[i]; if (!v) continue;
+        const ox = X[i], oz = Z[i]; X[i] += Math.cos(A[i]) * v; Z[i] += Math.sin(A[i]) * v; this.settle(i, ox, oz);
+        const m = Math.hypot(X[i] - ox, Z[i] - oz); this.moved[i] = Math.min(1, m / v); if (m < v * 0.5 && touch[i] < 0) this.bump[i] = 1;
+      }
     }
     // 벽에서 밀어내되, 좁은 틈에 끼면 원래 자리로
     settle(i, ox, oz) { this.push(i); const y = this.yard; if (!y.clear(this.x[i], this.z[i], RADIUS - 0.08) && y.clear(ox, oz, RADIUS - 0.08)) { this.x[i] = ox; this.z[i] = oz; } }
@@ -356,6 +466,12 @@ HS_PART(function (root) {
         }
         for (let b = 0; b < 8; b++) o[k++] = w[b] > 0 ? sum[b] / w[b] : 0;
       }
+      if (this.nb) for (let q = 0; q < NB; q++) { // 상자 위치는 늘 알고 있음
+        if (q >= this.nb) { for (let e = 0; e < BOXF; e++) o[k++] = 0; continue; }
+        const dx = this.bx[q] - x, dz = this.bz[q] - z, d = Math.sqrt(dx * dx + dz * dz), f = 1 / (d + 0.5); let mate = 0, foe = 0;
+        for (let j = 0; j < NA; j++) if (j !== i && this.held[j] === q) { if ((j < NS) === seeker) mate = 1; else foe = 1; }
+        o[k++] = (dx * c + dz * s) * f; o[k++] = (-dx * s + dz * c) * f; o[k++] = 2 / (1 + d); o[k++] = this.held[i] === q ? 1 : 0; o[k++] = mate; o[k++] = foe; o[k++] = this.lock[q];
+      }
       return k - p;
     }
   }
@@ -377,6 +493,6 @@ HS_PART(function (root) {
 
   root.HS = Object.assign(root.HS || {}, {
     ARENA, HALF, RADIUS, CATCH, DT, NS, NH, NA, RAYS, RAY_MAX, VIEW, HALF_FOV, TURNS, ACTIONS, LAYOUT, OBS_S, OBS_H,
-    DEFAULT_WALLS, DEFAULT_RULES, Yard, Env, rng, shuffleWalls
+    BOX, NB, SPECS, specOf, FORT, FORT_RULES, FORT_OPT, DEFAULT_WALLS, DEFAULT_RULES, Yard, Env, rng, shuffleWalls
   });
 });

@@ -13,10 +13,10 @@
 
   // 키보드와 화면 끌기를 한 방향으로
   HS.Pad = class {
-    constructor() { this.keys = {}; this.stick = null; }
+    constructor() { this.keys = {}; this.stick = null; this.grab = false; }
     static code(c) { return { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' }[c]; }
     key(code, down) { const k = HS.Pad.code(code); if (!k) return false; this.keys[k] = down; return true; }
-    clear() { this.keys = {}; this.stick = null; }
+    clear() { this.keys = {}; this.stick = null; this.grab = false; }
     // 화면 기준 방향을 마당 기준 각도로 (az: 카메라가 도는 각도)
     want(az) {
       const K = this.keys; let x = (K.r ? 1 : 0) - (K.l ? 1 : 0), y = (K.u ? 1 : 0) - (K.d ? 1 : 0);
@@ -26,12 +26,12 @@
   };
 
   HS.Records = class {
-    constructor(store) { this.store = store; this.all = {}; try { const d = JSON.parse(store.getItem(KEY)); if (d && typeof d === 'object') this.all = d; } catch (e) { /* 기록이 없거나 못 읽음 */ } }
-    static id(side, games, fog) { return side + '|' + games + '|' + (fog ? 1 : 0); }
-    get(side, games, fog) { return this.all[HS.Records.id(side, games, fog)] || null; }
+    constructor(store) { this.store = store; this.tag = ''; this.all = {}; try { const d = JSON.parse(store.getItem(KEY)); if (d && typeof d === 'object') this.all = d; } catch (e) { /* 기록이 없거나 못 읽음 */ } }
+    id(side, games, fog) { return this.tag + side + '|' + games + '|' + (fog ? 1 : 0); }
+    get(side, games, fog) { return this.all[this.id(side, games, fog)] || null; }
     // r: { win, sec, caught }. 새 기록이면 true
     add(side, games, fog, r) {
-      const id = HS.Records.id(side, games, fog), o = this.all[id] || { n: 0, wins: 0, best: side === 'h' ? 0 : null, most: 0 }; let fresh = false; o.n++;
+      const id = this.id(side, games, fog), o = this.all[id] || { n: 0, wins: 0, best: side === 'h' ? 0 : null, most: 0 }; let fresh = false; o.n++;
       if (side === 'h') { if (r.sec > o.best + 1e-9) { o.best = r.sec; fresh = true; } } else { if (r.win && (o.best === null || r.sec < o.best)) { o.best = r.sec; fresh = true; } if (r.caught > o.most) { o.most = r.caught; if (o.best === null) fresh = true; } }
       if (r.win) o.wins++; this.all[id] = o; try { this.store.setItem(KEY, JSON.stringify(this.all)); } catch (e) { /* 저장 못 해도 계속 */ } return fresh;
     }

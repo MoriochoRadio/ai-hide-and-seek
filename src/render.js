@@ -83,6 +83,17 @@
     }
     function select(i) { selected = i; wallG.children.forEach((g, k) => { g.userData.ring.visible = k === i; }); }
 
+    // ---------- 상자(요새 놀이): 쇠 장식을 두른 나무 궤 ----------
+    const crates = Array.from({ length: HS.NB }, () => {
+      const g = new T.Group(), s = HS.BOX, iron = 0x3b4048; g.visible = false; scene.add(g);
+      const b = mesh(box, 0x9c5f31, 0, 0.62, 0, g); b.scale.set(s * 0.96, 1.16, s * 0.96); const lid = mesh(box, 0xb57440, 0, 1.24, 0, g); lid.scale.set(s, 0.14, s);
+      for (const x of [-1, 1]) for (const z of [-1, 1]) { const c = mesh(box, iron, x * s * 0.44, 0.62, z * s * 0.44, g); c.scale.set(s * 0.13, 1.2, s * 0.13); }
+      for (const y of [0.2, 1.02]) { const c = mesh(box, iron, 0, y, 0, g); c.scale.set(s * 0.985, 0.09, s * 0.985); }
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, c = mesh(cyl, 0xe0b04a, Math.cos(a) * s * 0.49, 0.72, Math.sin(a) * s * 0.49, g); c.rotation.set(0, -a, Math.PI / 2, 'YXZ'); c.scale.set(0.17, 0.05, 0.17); }
+      const wedge = new T.Group(); for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2, w = mesh(cone, 0xffd400, Math.cos(a) * s * 0.72, 0.16, Math.sin(a) * s * 0.72, wedge); w.scale.set(0.16, 0.34, 0.16); } g.add(wedge); // 받쳐 놓았다는 표시
+      return { g, wedge };
+    });
+
     // ---------- 캐릭터 ----------
     const eye = (p, x, y, z, s, look) => { ball(0xffffff, x, y, z, s, s * 1.1, s, p); ball(0x17202a, x + s * 0.62, y + (look || 0), z * 0.94, s * 0.55, s * 0.62, s * 0.55, p); };
     const body = pts => new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), 22);
@@ -173,7 +184,7 @@
 
     // prev/cur 사이를 a(0..1)만큼 섞어서 그림
     function draw(env, prev, a, dt, clock, show) {
-      const N = HS.NS;
+      const N = HS.NS; crates.forEach((c, k) => { c.g.visible = k < env.nb; if (!c.g.visible) return; c.g.position.set(prev.bx[k] + (env.bx[k] - prev.bx[k]) * a, 0, prev.bz[k] + (env.bz[k] - prev.bz[k]) * a); c.wedge.visible = !!env.lock[k]; });
       cast.forEach((c, i) => {
         const x = prev.x[i] + (env.x[i] - prev.x[i]) * a, z = prev.z[i] + (env.z[i] - prev.z[i]) * a; let d = env.a[i] - prev.a[i]; if (d > Math.PI) d -= 6.2832; else if (d < -Math.PI) d += 6.2832;
         const jump = Math.hypot(x - c.g.position.x, z - c.g.position.z) > 2.5, th = prev.a[i] + d * a, out = env.out[i], go = !out && env.moved[i] > 0.1;
@@ -185,13 +196,13 @@
         if (c.kind === 's') {
           c.b.position.y = Math.abs(sw) * 0.06; c.b.rotation.x = sw * 0.08;
           const hide = env.hiding ? 1 : 0; // 눈 가리고 세는 중
-          c.arms.forEach((p, k) => { const s = k ? 1 : -1; p.rotation.z += ((hide ? 2.35 : 0.2 + (k ? 0.5 : 0) + s * sw * 0.5) - p.rotation.z) * Math.min(1, dt * 10); p.rotation.y += ((hide ? s * 0.75 : 0) - p.rotation.y) * Math.min(1, dt * 10); });
+          c.arms.forEach((p, k) => { const s = k ? 1 : -1; p.rotation.z += ((hide ? 2.35 : env.held[i] >= 0 ? 1.6 : 0.2 + (k ? 0.5 : 0) + s * sw * 0.5) - p.rotation.z) * Math.min(1, dt * 10); p.rotation.y += ((hide ? s * 0.75 : 0) - p.rotation.y) * Math.min(1, dt * 10); });
           const f = fans[i]; f.visible = !env.hiding && !env.done;
           if (f.visible) { const P = f.geometry.attributes.position, q = P.array; q[0] = x; q[1] = 0.04 + i * 0.012; q[2] = z; for (let k = 0; k <= FAN; k++) { const t = th - HS.HALF_FOV + 2 * HS.HALF_FOV * k / FAN, cx = Math.cos(t), cz = Math.sin(t), L = env.yard.ray(x, z, cx, cz, HS.VIEW); q[k * 3 + 3] = x + cx * L; q[k * 3 + 4] = q[1]; q[k * 3 + 5] = z + cz * L; } P.needsUpdate = true; }
         } else {
           const hop = go ? Math.abs(Math.sin(c.phase * 0.5)) : 0, frozen = out && env.rules.thaw; c.down += ((out && !frozen ? 1 : 0) - c.down) * Math.min(1, dt * 7);
           c.b.position.y = hop * 0.22 + Math.sin(c.pop * Math.PI) * 0.9; c.b.rotation.x = c.down * 1.35; c.g.position.y = c.down * 0.12;
-          c.ears.forEach((e, k) => { e.rotation.z = go ? 0.75 - hop * 0.3 : Math.sin(clock * 2 + i + k) * 0.05; });
+          c.arms.forEach(p => { p.rotation.z += ((env.held[i] >= 0 ? 1.5 : 0) - p.rotation.z) * Math.min(1, dt * 12); }); c.ears.forEach((e, k) => { e.rotation.z = go ? 0.75 - hop * 0.3 : Math.sin(clock * 2 + i + k) * 0.05; });
           c.white.color.setHex(out && !frozen ? 0x55595f : 0xffffff); c.ice.visible = !!frozen;
           const seen = !out && !env.hiding && env.seen(i - N); c.bang.visible = seen; if (seen) c.bang.position.y = 1.95 + Math.abs(Math.sin(clock * 9)) * 0.14;
         }
