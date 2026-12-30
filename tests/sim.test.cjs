@@ -49,3 +49,17 @@ test('소리: 뛰면 벽 너머에도 들리고 살금살금은 안 들린다. �
   assert.ok(run(2, 13, false)[3] > 50, '너무 멂');
   const e = new HS.Env(new HS.Yard(HS.DEFAULT_WALLS), HS.SOUND_RULES, 3), o = new Float32Array(300), P = HS.SPECS.sound; for (let t = 0; t < 200; t++) e.step([5, 8, 5, 4, 8]); assert.equal(e.observe(1, o, 0), P.s); assert.equal(e.observe(4, o, 0), P.h); assert.ok(o.every(v => Math.abs(v) <= 2.01)); assert.equal(HS.LAYOUT('s', P).ear[1] + 1, P.s); assert.equal(HS.LAYOUT('h', P).ear[1] + 1, P.h);
 });
+test('속임수: 도깨비 입력에는 어느 것이 가짜인지 드러나지 않는다. 연막은 시야를 막는다', () => {
+  const P = HS.SPECS.trick, L = HS.LAYOUT('s', P), o = new Float32Array(300); const fig = q => (q < 3 ? L.opp[0] + q * 9 : L.trick[0] + (q - 3) * 9);
+  const slots = new Set(); for (let k = 0; k < 40; k++) {
+    const e = new HS.Env(new HS.Yard([]), HS.TRICK_RULES, k + 1); assert.equal(e.observe(0, o, 0), P.s); assert.equal(e.observe(3, o, 0), P.h); assert.equal(L.trick[1], P.s); assert.equal(HS.LAYOUT('h', P).trick[1], P.h);
+    e.t = e.hideSteps; e.x.set([0, -9, 4, -9, -9]); e.z.set([0, -9, 1, 9, 8]); e.a.fill(0); e.fake[1] = 1; e.fx[1] = 4; e.fz[1] = -1; e.fa[1] = 0; e.look(); e.observe(0, o, 0); const on = [0, 1, 2, 3, 4, 5].filter(q => o[fig(q)] === 1); assert.equal(on.length, 2, '둘 다 보임'); const [a, b] = on.map(fig); assert.ok(Math.abs(o[a + 3] - o[b + 3]) < 1e-6 && Math.abs(o[a + 6] - o[b + 6]) < 1e-6, '진짜와 가짜의 값이 같음'); slots.add(e.rank.indexOf(4)); assert.ok(on.every(q => q < 2), '보이는 것이 앞으로');
+    e.ct[0] = 5; e.cx[0] = 2; e.cz[0] = 0; e.look(); assert.equal(e.vis[0], 0, '연막'); assert.equal(e.visF[1], 0);
+  }
+  assert.equal(slots.size, 2, '똑같이 보이면 어느 쪽이 먼저인지 판마다 섞임');
+});
+test('오늘의 마당: 앞으로 1년 치가 모두 놀 수 있는 마당이고 서로 다르다', () => {
+  require('../src/daily.js'); const all = new Set();
+  for (let d = 0; d < 366; d++) { const y = HS.daily.make(HS.daily.today(Date.UTC(2026, 11, 30) + d * 864e5)), c = HS.daily.check(y.walls); assert.ok(c.ok, y.date + JSON.stringify(c)); assert.ok(y.tries < 200); all.add(JSON.stringify(y.walls)); const e = new HS.Env(new HS.Yard(y.walls), HS.DEFAULT_RULES, y.seed); for (let i = 0; i < 5; i++) assert.ok(e.yard.clear(e.x[i], e.z[i], HS.RADIUS - 0.01)); }
+  assert.equal(all.size, 366);
+});

@@ -133,6 +133,14 @@
     cast.forEach(c => { scene.add(c.g); c.phase = 0; c.bump = 0; c.down = 0; c.pop = 0; });
     cast[0].g.scale.setScalar(1.12); cast[1].g.scale.setScalar(1.12);
 
+    // 속임수 놀이: 가짜 토끼(주인과 똑같이 생김)와 연막
+    const fakes = [0, 1, 2].map(k => { const c = rabbit(k); scene.add(c.g); c.g.visible = false; c.tag = new T.Mesh(new T.RingGeometry(0.62, 0.76, 28), new T.MeshBasicMaterial({ color: col(0xffd400), side: T.DoubleSide })); c.tag.rotation.x = -Math.PI / 2; c.tag.position.y = 0.05; c.g.add(c.tag); return c; });
+    const smokeM = [0, 1, 2].map(() => new T.MeshStandardMaterial({ color: col(0xe9e4f2), roughness: 1, transparent: true, opacity: 0.85, depthWrite: false })), smokes = smokeM.map((m, k) => { const g = new T.Group(), r = HS.rng(k + 5); for (let i = 0; i < 16; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * HS.CLOUD * 0.72, o = new T.Mesh(sphere, m), s = 0.6 + r() * 0.5; o.position.set(Math.cos(a) * d, 0.4 + r() * 1.3, Math.sin(a) * d); o.scale.setScalar(s); g.add(o); } g.visible = false; scene.add(g); return g; });
+    function props(env, show, clock) {
+      fakes.forEach((c, k) => { c.g.visible = env.trick && env.fake[k] === 1 && !(show && show.hideF[k]); if (!c.g.visible) return; c.g.position.set(env.fx[k], 0, env.fz[k]); c.g.rotation.y = -env.fa[k]; c.tag.visible = !(show && show.secret); c.ears.forEach((e, q) => { e.rotation.z = Math.sin(clock * 2 + k + q) * 0.05; }); });
+      smokes.forEach((g, k) => { g.visible = env.trick && env.ct[k] > 0; if (!g.visible) return; const t = env.ct[k], up = Math.min(1, (HS.CLOUD_T - t) * 2.5 + 0.2); g.position.set(env.cx[k], 0, env.cz[k]); g.scale.setScalar(up); g.rotation.y = clock * 0.25; smokeM[k].opacity = 0.85 * Math.min(1, t * 1.2); });
+    }
+
     // 술래가 실제로 볼 수 있는 땅을 부채꼴로
     const FAN = 48, fans = [0, 1].map(() => { const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array((FAN + 2) * 3), 3)); const ix = []; for (let i = 0; i < FAN; i++) ix.push(0, i + 2, i + 1); geo.setIndex(ix); geo.setAttribute('color', new T.BufferAttribute(new Float32Array((FAN + 2) * 4).fill(1), 4)); const m = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide })); m.frustumCulled = false; scene.add(m); return m; });
     // 밤 모드: 손전등, 발밑의 옅은 빛, 도깨비의 번쩍이는 눈
@@ -141,7 +149,7 @@
     // 머릿속 표시: 고른 캐릭터의 고리, 갈 방향 화살표, 벽을 재는 더듬이, 기억 속 위치
     const line = new T.BufferGeometry(); line.setAttribute('position', new T.BufferAttribute(new Float32Array(HS.RAYS * 6), 3)); const feel = new T.LineSegments(line, new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })); feel.frustumCulled = false; feel.visible = false; scene.add(feel);
     const flat = (g, c, o) => { const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: col(c), transparent: true, opacity: o, depthWrite: false, side: T.DoubleSide })); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m; };
-    const ringG = new T.RingGeometry(0.72, 0.9, 32), halo = flat(ringG, 0xffffff, 0.95), ghosts = [0, 1, 2].map(() => { const g = flat(new T.CircleGeometry(0.62, 28), 0xffffff, 0.4), r = flat(ringG, 0xffffff, 0.8); return [g, r]; });
+    const ringG = new T.RingGeometry(0.72, 0.9, 32), halo = flat(ringG, 0xffffff, 0.95), ghosts = [0, 1, 2, 3, 4, 5].map(() => { const g = flat(new T.CircleGeometry(0.62, 28), 0xffffff, 0.4), r = flat(ringG, 0xffffff, 0.8); return [g, r]; });
     const arrowS = new T.Shape(); arrowS.moveTo(0, -0.16); arrowS.lineTo(0.72, -0.16); arrowS.lineTo(0.72, -0.36); arrowS.lineTo(1, 0); arrowS.lineTo(0.72, 0.36); arrowS.lineTo(0.72, 0.16); arrowS.lineTo(0, 0.16);
     const arrowG = new T.ShapeGeometry(arrowS); arrowG.rotateX(-Math.PI / 2); const arrows = HS.TURNS.map(() => { const m = new T.Mesh(arrowG, new T.MeshBasicMaterial({ color: col(0xffd400), transparent: true, depthWrite: false, side: T.DoubleSide })); m.visible = false; scene.add(m); return m; });
     const mine = new T.Mesh(cone, new T.MeshBasicMaterial({ color: col(0xffd400) })); mine.rotation.x = Math.PI; mine.scale.set(0.3, 0.5, 0.3); mine.visible = false; scene.add(mine);
@@ -230,11 +238,11 @@
         }
       });
       for (let i = 0; i < PUFF; i++) { const p = pf[i]; if (p.life > 0) { p.life -= dt * 1.7; p.vy -= dt * 7; p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.z += p.vz * dt; } const s = p.life > 0 ? p.s * Math.min(1, p.life * 2) : 0; M.compose(V.set(p.x || 0, p.y || -9, p.z || 0), Q, S.set(s, s, s)); puffs.setMatrixAt(i, M); } puffs.instanceMatrix.needsUpdate = true;
-      ripple(dt); marks(env, show, clock); if (nightMode === 'eye' || nightMode === 'over') placeNight(env, dt); else place(dt); renderer.render(scene, cam);
+      ripple(dt); props(env, show, clock); marks(env, show, clock); if (nightMode === 'eye' || nightMode === 'over') placeNight(env, dt); else place(dt); renderer.render(scene, cam);
     }
     function onStep(env) {
       for (let i = 0; i < HS.NA; i++) if (env.bump[i] && cast[i].bump < 0.2) { cast[i].bump = 1; burst(env.x[i] + Math.cos(env.a[i]) * 0.45, 0.6, env.z[i] + Math.sin(env.a[i]) * 0.45, 3, 0xfff3d0, 1.3); }
-      for (const e of env.events) { const j = HS.NS + e.h; cast[j].pop = 1; burst(env.x[j], 0.8, env.z[j], 14, e.type === 'catch' ? 0xffd400 : 0x9fdcff, 2.6); }
+      for (const e of env.events) { if (e.type === 'fake') continue; if (e.type === 'pop' || e.type === 'smoke') { burst(e.x, 0.8, e.z, 14, e.type === 'pop' ? 0xffd400 : 0xe9e4f2, 2.4); continue; } const j = HS.NS + e.h; cast[j].pop = 1; burst(env.x[j], 0.8, env.z[j], 14, e.type === 'catch' ? 0xffd400 : 0x9fdcff, 2.6); }
     }
     theme('light'); resize(O.width || 800, O.height || 600, 1);
     return { renderer, scene, cam, view, resize, theme, night, ring, get nightMode() { return nightMode; }, get yaw() { return yaw; }, setWalls, select, pickWall, pickCast, ground, draw, onStep, cast, get selected() { return selected; } };

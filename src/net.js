@@ -156,7 +156,7 @@ HS_PART(function (root) {
       this.opp = [0, 1].map(() => new Brain(this.heap, me ? 'h' : 's', o.envs * this.oppN, spec));
       this.opp[0].net.init(this.rand, 0.01); this.opp[1].net.init(this.rand, 0.01);
       this.pool = []; this.iter = 0; this.games = 0; this.samples = 0; this.boost = 0; // 바뀐 직후 한동안은 새 수를 더 많이 시도
-      this.yards = [new HS.Yard(fort ? HS.FORT.walls : HS.DEFAULT_WALLS)]; this.rules = Object.assign({}, fort ? HS.FORT_RULES : spec.id === 'sound' ? HS.SOUND_RULES : HS.DEFAULT_RULES);
+      this.yards = [new HS.Yard(fort ? HS.FORT.walls : HS.DEFAULT_WALLS)]; this.rules = Object.assign({}, fort ? HS.FORT_RULES : spec.id === 'sound' ? HS.SOUND_RULES : spec.id === 'trick' ? HS.TRICK_RULES : HS.DEFAULT_RULES);
       this.vary = 0; // 벽을 무작위로 바꾼 마당에서 연습하는 비율
       this.envs = []; for (let e = 0; e < o.envs; e++) { const v = new HS.Env(this.yards[0], this.rules, o.seed * 1000 + e + (me ? 0 : 500)); v.scatter = o.scatter; v.head = o.head || 0; this.envs.push(v); }
       this.acts = new Int32Array(HS.NA);
@@ -164,7 +164,7 @@ HS_PART(function (root) {
       this.envs.forEach((v, e) => { v.reset(); });
       this.stats = null; this.clearStats();
     }
-    clearStats() { this.stats = { games: 0, caught: 0, surv: 0, len: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, seen: 0, live: 0, thaws: 0, safe0: 0, hold: 0, boxH: 0, boxS: 0, gait: new Float64Array(15) }; }
+    clearStats() { this.stats = { games: 0, caught: 0, surv: 0, len: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, seen: 0, live: 0, thaws: 0, safe0: 0, hold: 0, boxH: 0, boxS: 0, gait: new Float64Array(15), fakes: 0, fooled: 0, fakeSeen: 0, clouds: 0 }; }
     setWorld(walls, rules) {
       if (walls) { this.yards = [new HS.Yard(walls)]; }
       if (rules) Object.assign(this.rules, rules);
@@ -219,7 +219,7 @@ HS_PART(function (root) {
           }
           if (done) {
             const s = this.stats, st = v.st; s.games++; this.games++; s.caught += HS.NH - st.left; s.surv += st.surv / HS.NH * HS.DT; s.len += v.t;
-            s.bumpS += st.bumpS; s.actS += st.actS; s.bumpH += st.bumpH; s.actH += st.actH; s.seen += st.seen; s.live += st.live; s.thaws += st.thaws; s.safe0 += st.safe0; s.hold += st.hold; s.boxH += st.boxH; s.boxS += st.boxS; for (let q = 0; q < 15; q++) s.gait[q] += st.gait[q];
+            s.bumpS += st.bumpS; s.actS += st.actS; s.bumpH += st.bumpH; s.actH += st.actH; s.seen += st.seen; s.live += st.live; s.thaws += st.thaws; s.safe0 += st.safe0; s.hold += st.hold; s.boxH += st.boxH; s.boxS += st.boxS; for (const q of ['fakes', 'fooled', 'fakeSeen', 'clouds']) s[q] += st[q]; for (let q = 0; q < 15; q++) s.gait[q] += st.gait[q];
             if (this.o.other) v.ground = r() < this.o.otherP ? this.o.other : this.yards[0];
             else if (this.vary > 0) v.ground = r() < this.vary ? HS.shuffleWalls(HS.DEFAULT_WALLS, r, 0.2 + 0.8 * r()) : this.yards[0];
             v.reset();
@@ -279,7 +279,7 @@ HS_PART(function (root) {
     const S = new Brain(heap, 's', o.envs * HS.NS, spec), H = new Brain(heap, 'h', o.envs * HS.NH, spec); S.net.set(sw); H.net.set(hw);
     const yard = new HS.Yard(o.walls), r = HS.rng(o.seed), envs = []; let started = 0, act = new Int32Array(HS.NA);
     const mk = () => { const v = new HS.Env(yard, o.rules, o.seed * 100003 + started); v.watch = !!o.watch; v.fixed = !!o.fixed; if (o.deaf) v.deaf = o.deaf; return v; };
-    const sum = { games: 0, sweep: 0, caught: 0, surv: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, thaws: 0, pair: 0, pairN: 0, idle: 0, endT: 0, safe0: 0, safe: 0, safeN: 0, hold: 0, boxH: 0, boxS: 0, breaks: 0, gait: new Float64Array(15) };
+    const sum = { games: 0, sweep: 0, caught: 0, surv: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, thaws: 0, pair: 0, pairN: 0, idle: 0, endT: 0, safe0: 0, safe: 0, safeN: 0, hold: 0, boxH: 0, boxS: 0, breaks: 0, fakes: 0, fooled: 0, fakeSeen: 0, clouds: 0, gait: new Float64Array(15) };
     for (; started < Math.min(o.envs, o.games); started++) envs.push(mk());
     while (envs.length) {
       envs.forEach((v, e) => { for (let q = 0; q < HS.NS; q++) v.observe(q, heap.F, S.x + (e * HS.NS + q) * S.I); for (let q = 0; q < HS.NH; q++) v.observe(HS.NS + q, heap.F, H.x + (e * HS.NH + q) * H.I); });
@@ -291,13 +291,13 @@ HS_PART(function (root) {
       }
       for (let e = envs.length - 1; e >= 0; e--) if (envs[e].done) {
         const st = envs[e].st; sum.games++; sum.caught += HS.NH - st.left; sum.sweep += st.left === 0 ? 1 : 0; sum.surv += st.surv * HS.DT / HS.NH;
-        for (const k of ['seen', 'live', 'bumpS', 'actS', 'bumpH', 'actH', 'thaws', 'pair', 'pairN', 'idle', 'endT', 'safe0', 'safe', 'safeN', 'hold', 'boxH', 'boxS', 'breaks']) sum[k] += st[k]; for (let q = 0; q < 15; q++) sum.gait[q] += st.gait[q];
+        for (const k of ['seen', 'live', 'bumpS', 'actS', 'bumpH', 'actH', 'thaws', 'pair', 'pairN', 'idle', 'endT', 'safe0', 'safe', 'safeN', 'hold', 'boxH', 'boxS', 'breaks', 'fakes', 'fooled', 'fakeSeen', 'clouds']) sum[k] += st[k]; for (let q = 0; q < 15; q++) sum.gait[q] += st.gait[q];
         if (started < o.games) { envs[e] = mk(); started++; } else envs.splice(e, 1);
       }
     }
     heap.top = top;
     const g = sum.games;
-    return { games: g, caught: sum.caught / g / HS.NH, sweep: sum.sweep / g, surv: sum.surv / g, seen: sum.seen / Math.max(1, sum.live), bumpS: sum.bumpS / Math.max(1, sum.actS), bumpH: sum.bumpH / Math.max(1, sum.actH), thaws: sum.thaws / g, pair: sum.pair / Math.max(1, sum.pairN), idle: sum.idle / Math.max(1, sum.actH), len: sum.endT / g * HS.DT, safe0: sum.safe0 / g, safe: sum.safe / Math.max(1, sum.safeN), hold: sum.hold / Math.max(1, sum.actH), boxH: sum.boxH / g, boxS: sum.boxS / g, breaks: sum.breaks / g, gait: [0, 3, 6, 9, 12].map(q => { const a = sum.gait.slice(q, q + 3), t = a[0] + a[1] + a[2] || 1; return Array.from(a, v => v / t); }) }; // [숨는 중, 안 들키고 도깨비 가까이, 안 들키고 멀리, 들켰을 때, 도깨비] x [멈춤, 살금살금, 뛰기]
+    return { games: g, caught: sum.caught / g / HS.NH, sweep: sum.sweep / g, surv: sum.surv / g, seen: sum.seen / Math.max(1, sum.live), bumpS: sum.bumpS / Math.max(1, sum.actS), bumpH: sum.bumpH / Math.max(1, sum.actH), thaws: sum.thaws / g, pair: sum.pair / Math.max(1, sum.pairN), idle: sum.idle / Math.max(1, sum.actH), len: sum.endT / g * HS.DT, safe0: sum.safe0 / g, safe: sum.safe / Math.max(1, sum.safeN), hold: sum.hold / Math.max(1, sum.actH), boxH: sum.boxH / g, boxS: sum.boxS / g, breaks: sum.breaks / g, fakes: sum.fakes / g, fooled: sum.fooled / Math.max(1, sum.fakeSeen), fakeSeen: sum.fakeSeen / g, clouds: sum.clouds / g, gait: [0, 3, 6, 9, 12].map(q => { const a = sum.gait.slice(q, q + 3), t = a[0] + a[1] + a[2] || 1; return Array.from(a, v => v / t); }) }; // [숨는 중, 안 들키고 도깨비 가까이, 안 들키고 멀리, 들켰을 때, 도깨비] x [멈춤, 살금살금, 뛰기]
   }
 
   // 뇌를 짧은 글자로 저장하고 되살리기 (float16)

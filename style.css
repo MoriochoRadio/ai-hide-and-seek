@@ -56,6 +56,7 @@ p{margin:0}
 .pr b{font-weight:inherit;text-align:right}
 button,select{font-family:inherit;font-size:15px;font-weight:500;line-height:1.25;color:var(--ink);background:var(--paper);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:8px 14px;cursor:pointer;white-space:nowrap}
 select{font-size:16px;width:100%;margin-top:4px}
+button:disabled{opacity:.45;cursor:default}
 button:hover,select:hover{border-color:var(--ink)}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,#view:focus-visible{outline:3px solid var(--h);outline-offset:2px}
 button.main{background:var(--pop);border-color:var(--pop);color:var(--popInk);font-weight:600}
@@ -95,7 +96,7 @@ summary{cursor:pointer;font-weight:500;min-height:32px}
 details p{margin-top:8px}
 table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);font-weight:400}
-#games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#games{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #tabs{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0 22px;border-bottom:1.5px solid var(--line)}
 #tabs button{border:0;border-radius:0;background:none;color:var(--soft);font-weight:600;font-size:17px;min-height:48px;border-bottom:4px solid transparent;margin-bottom:-1.5px}
 #tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--pop)}
@@ -109,6 +110,14 @@ th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);font-
 #nightOpt{margin-top:10px}
 #heart{position:absolute;right:28px;top:78px;font-size:34px;line-height:1;color:#ff5a45;pointer-events:none}
 #ear{position:absolute;left:50%;top:24px;transform:translateX(-50%);background:rgba(5,9,20,.72);color:#fff;font-weight:600;padding:7px 14px;border-radius:14px;pointer-events:none;white-space:nowrap}
+#habit{padding:2px 0 4px}
+.map{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:start;margin:10px 0}
+.map svg{width:132px;height:132px;display:block}
+.map .ground{fill:light-dark(#bfe3a0,#33513c)}.map .wall{fill:light-dark(#8a5a3b,#c49a78)}
+.map circle{fill:var(--s)}.map text{fill:#fff;font-size:1.7px;font-weight:700}
+.map ol{margin:0;padding-left:20px;font-size:15px}
+#dayName,#dayBest{font-weight:600}#dayBest{margin-top:8px}
+#shareText{width:100%;margin-top:6px;font:inherit;font-size:14px;line-height:1.5;color:var(--ink);background:var(--paper);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;resize:none}
 #presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
 #presets button{text-align:left;white-space:normal;padding:10px 12px;display:block}
 #presets b{display:block;font-weight:600}

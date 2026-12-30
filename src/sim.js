@@ -25,14 +25,16 @@ HS_PART(function (root) {
   const PUSH_H = 0.75, PUSH_S = 0.25, PRY = 0.35; // 상자를 밀 때 느려지는 정도(토끼, 도깨비, 받쳐 둔 상자를 둘이 밀 때)
   // 소리 놀이: 뛰면 이 거리까지 들리고, 살금살금 걸으면 느린 대신 안 들림. 들은 자리는 멀수록 부정확함
   const HEAR = 12, EARF = 4;
+  // 속임수 놀이: 토끼마다 가짜 토끼 하나, 연막 하나. 도깨비 눈에는 진짜와 가짜가 섞인 '형체' 여섯으로 보임
+  const CLOUD = 1.9, CLOUD_T = 5, STUN = 8, FIG = 6, DECOY = ACTIONS, SMOKE = ACTIONS + 1;
   // 놀이마다 신경망의 입력과 행동 수가 다름. 요새는 열 가지 움직임 x (상자 놓기, 잡기)
-  const SPECS = { classic: { id: 'classic', A: ACTIONS, s: OBS_S, h: OBS_H }, fort: { id: 'fort', A: ACTIONS * 2, s: OBS_S + BOXF * NB, h: OBS_H + BOXF * NB }, sound: { id: 'sound', A: TURNS.length * 3, s: OBS_S + EARF * NH + 1, h: OBS_H + EARF * NS + 1 } };
-  const specOf = rules => (rules && rules.boxes ? SPECS.fort : rules && rules.hear ? SPECS.sound : SPECS.classic);
+  const SPECS = { classic: { id: 'classic', A: ACTIONS, s: OBS_S, h: OBS_H }, fort: { id: 'fort', A: ACTIONS * 2, s: OBS_S + BOXF * NB, h: OBS_H + BOXF * NB }, sound: { id: 'sound', A: TURNS.length * 3, s: OBS_S + EARF * NH + 1, h: OBS_H + EARF * NS + 1 }, trick: { id: 'trick', A: ACTIONS + 2, s: OBS_S + OPP * NH + FIG + 8, h: OBS_H + 2 + 8 + 9 } };
+  const specOf = rules => (rules && rules.boxes ? SPECS.fort : rules && rules.hear ? SPECS.sound : rules && rules.trick ? SPECS.trick : SPECS.classic);
 
   // 관찰값에서 무엇이 어디에 들어 있는지 [시작, 끝)
   const LAYOUT = (side, spec) => {
     const n = side === 's' ? NH : NS, m = (side === 's' ? NS : NH) - 1, a = SELF, b = a + OPP * n, c = b + MATE * m, d = side === 's' ? c + 8 : c;
-    return { rays: [0, RAYS], self: [RAYS, SELF], opp: [a, b], mate: [b, c], stale: side === 's' ? [c, d] : null, box: spec && spec.id === 'fort' ? [d, d + BOXF * NB] : null, ear: spec && spec.id === 'sound' ? [d, d + EARF * n] : null, earSize: EARF, opps: n, oppSize: OPP, boxSize: BOXF };
+    return { rays: [0, RAYS], self: [RAYS, SELF], opp: [a, b], mate: [b, c], stale: side === 's' ? [c, d] : null, box: spec && spec.id === 'fort' ? [d, d + BOXF * NB] : null, ear: spec && spec.id === 'sound' ? [d, d + EARF * n] : null, earSize: EARF, trick: spec && spec.id === 'trick' ? [d, d + (side === 's' ? OPP * NH + FIG + 8 : 19)] : null, opps: n, oppSize: OPP, boxSize: BOXF };
   };
 
   // 처음 배치. [x, z, 가로, 세로]
@@ -74,6 +76,7 @@ HS_PART(function (root) {
   const SOUND_RULES = Object.assign({}, DEFAULT_RULES, { hear: 1, seekerSpeed: 0.92, view: 4.5, hearD: 12, sneak: 0.75 });
   // 요새 놀이를 가르칠 때 쓰는 값. head: 이 비율의 판은 상자가 문 가까이에서 시작(연습에서만), gamma: 더 먼 앞일까지 셈
   const FORT_OPT = { spec: 'fort', head: 0.5, gamma: 0.994 };
+  const TRICK_RULES = Object.assign({}, DEFAULT_RULES, { trick: 1, stun: 24, sFake: 1 }), TRICK_OPT = { spec: 'trick', gamma: 0.99, ent: 0.015 };
   const SOUND_OPT = { spec: 'sound', gamma: 0.99, ent: 0.015 };
 
   function rng(seed) {
@@ -175,6 +178,9 @@ HS_PART(function (root) {
       this.rules = rules; this.rand = rng(seed || 1);
       this.nb = rules.boxes ? rules.boxes.length : 0; this.bx = new Float64Array(NB); this.bz = new Float64Array(NB); this.held = new Int8Array(NA).fill(-1); this.lock = new Uint8Array(NB); this.slid = new Float64Array(NB); this.fixed = false; // fixed: 상자를 못 움직이게(비교 실험용)
       this.hear = !!rules.hear; this.view = rules.view || VIEW; this.loud = new Uint8Array(NA); this.deaf = [false, false]; this.ear = new Float64Array(NA * NH * 4); // 듣는 이마다: 짐작한 x, z, 크기, 지난 시간
+      this.trick = !!rules.trick; this.fx = new Float64Array(NH); this.fz = new Float64Array(NH); this.fa = new Float64Array(NH); this.fake = new Uint8Array(NH); // 가짜 토끼: 0 안 씀, 1 서 있음, 2 터짐
+      this.cx = new Float64Array(NH); this.cz = new Float64Array(NH); this.ct = new Float64Array(NH).fill(-1); // 연막: -1 안 씀, 0보다 크면 남은 시간, 0 사라짐
+      this.memF = new Float64Array(NH * 3); this.visF = new Uint8Array(NS * NH); this.known = new Uint8Array(NH * 2); this.perm = [0, 1, 2, 3, 4, 5]; this.rank = [0, 1, 2, 3, 4, 5]; this.still = new Float64Array(FIG); this.rk = new Float64Array(FIG); this.stun = new Int16Array(NS);
       this.ground = yard;
       this.x = new Float64Array(NA); this.z = new Float64Array(NA); this.a = new Float64Array(NA);
       this.moved = new Float64Array(NA); this.bump = new Uint8Array(NA);
@@ -226,19 +232,32 @@ HS_PART(function (root) {
       for (let h = 0; h < NH; h++) { this.memS[h * 3] = this.x[NS + h]; this.memS[h * 3 + 1] = this.z[NS + h]; this.memS[h * 3 + 2] = 0; }
       for (let s = 0; s < NS; s++) { this.memH[s * 3] = this.x[s]; this.memH[s * 3 + 1] = this.z[s]; this.memH[s * 3 + 2] = 0; }
       this.stale.fill(1); this.loud.fill(0); for (let k = 0; k < this.ear.length; k += 4) { this.ear[k + 2] = 0; this.ear[k + 3] = 99; }
-      this.st = { steps: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, caught: 0, thaws: 0, surv: 0, pair: 0, pairN: 0, idle: 0, endT: 0, safe0: 0, safe: 0, safeN: 0, hold: 0, boxH: 0, boxS: 0, breaks: 0, gait: new Float64Array(15) }; this.wasSafe = 0;
+      this.st = { steps: 0, seen: 0, live: 0, bumpS: 0, actS: 0, bumpH: 0, actH: 0, caught: 0, thaws: 0, surv: 0, pair: 0, pairN: 0, idle: 0, endT: 0, safe0: 0, safe: 0, safeN: 0, hold: 0, boxH: 0, boxS: 0, breaks: 0, gait: new Float64Array(15), fakes: 0, fooled: 0, fakeSeen: 0, clouds: 0, tools: 0 }; if (this.trick) { this.fake.fill(0); this.ct.fill(-1); this.known.fill(0); this.still.fill(99); this.memF.fill(0); this.stun.fill(0); for (let k = 5; k > 0; k--) { const j = (r() * (k + 1)) | 0, q = this.perm[k]; this.perm[k] = this.perm[j]; this.perm[j] = q; } } this.wasSafe = 0;
       this.caughtAt = new Float64Array(NH).fill(-1);
       this.events.length = 0;
       this.look();
     }
     get hiding() { return this.t < this.hideSteps; }
+    // 벽과 연막에 막히지 않고 보이나
+    sight(x0, z0, x1, z1) {
+      if (this.trick) for (let k = 0; k < NH; k++) if (this.ct[k] > 0) { const dx = x1 - x0, dz = z1 - z0, u = Math.max(0, Math.min(1, ((this.cx[k] - x0) * dx + (this.cz[k] - z0) * dz) / (dx * dx + dz * dz + 1e-9))), px = x0 + dx * u - this.cx[k], pz = z0 + dz * u - this.cz[k]; if (px * px + pz * pz < CLOUD * CLOUD && dx * dx + dz * dz > 1.7) return false; }
+      return this.yard.sees(x0, z0, x1, z1);
+    }
+    // 도깨비가 가짜 토끼를 보고 있나
+    lookFakes(open) {
+      const X = this.x, Z = this.z, A = this.a; this.visF.fill(0);
+      for (let k = 0; k < NH; k++) { this.memF[k * 3 + 2] += DT; if (this.fake[k] !== 1) continue; let v = 0;
+        for (let s = 0; s < NS && open; s++) { const dx = this.fx[k] - X[s], dz = this.fz[k] - Z[s], d = Math.sqrt(dx * dx + dz * dz); if (d > this.view || !this.sight(X[s], Z[s], this.fx[k], this.fz[k])) continue; if (d < NEAR || (dx * Math.cos(A[s]) + dz * Math.sin(A[s])) / d > Math.cos(HALF_FOV)) v = this.visF[s * NH + k] = 1; }
+        if (v) { if (!this.known[NH + k]) this.st.fakeSeen++; this.known[NH + k] = 1; this.memF[k * 3] = this.fx[k]; this.memF[k * 3 + 1] = this.fz[k]; this.memF[k * 3 + 2] = 0; } }
+      for (let h = 0; h < NH; h++) { this.still[h] += DT; if (this.memS[h * 3 + 2] === 0 && open) { this.known[h] = 1; if (this.moved[NS + h] > 0.1) this.still[h] = 0; } } // 움직이는 것을 본 지 얼마나 됐나
+    }
     look() {
       const y = this.yard, X = this.x, Z = this.z, A = this.a, open = !this.hiding;
       for (let s = 0; s < NS; s++) for (let h = 0; h < NH; h++) {
         const k = s * NH + h, j = NS + h; this.vis[k] = 0; this.spot[k] = 0;
         if (this.out[j]) continue;
         const dx = X[j] - X[s], dz = Z[j] - Z[s], d = Math.sqrt(dx * dx + dz * dz);
-        if (d > this.view || !y.sees(X[s], Z[s], X[j], Z[j])) { if (d < (this.hear ? 1.2 : NEAR)) { this.spot[k] = 1; if (open) this.vis[k] = 2; } continue; }
+        if (d > this.view || !this.sight(X[s], Z[s], X[j], Z[j])) { if (d < (this.hear ? 1.2 : NEAR)) { this.spot[k] = 1; if (open) this.vis[k] = 2; } continue; }
         this.spot[k] = 1;
         if (open && (d < NEAR || (dx * Math.cos(A[s]) + dz * Math.sin(A[s])) / d > Math.cos(HALF_FOV))) this.vis[k] = 1;
       }
@@ -250,6 +269,7 @@ HS_PART(function (root) {
         let v = 0; for (let h = 0; h < NH; h++) v |= this.spot[s * NH + h];
         if (v) { this.memH[s * 3] = X[s]; this.memH[s * 3 + 1] = Z[s]; this.memH[s * 3 + 2] = 0; } else this.memH[s * 3 + 2] += DT;
       }
+      if (this.trick) this.lookFakes(open);
       for (let i = 0; i < NA; i++) {
         if (this.out[i] && !this.rules.thaw) continue;
         for (let r = 0; r < RAYS; r++) {
@@ -289,6 +309,7 @@ HS_PART(function (root) {
       for (let i = 0; i < NA; i++) {
         this.bump[i] = 0; this.moved[i] = 0;
         if (this.out[i] || (i < NS && hiding)) continue;
+        if (this.trick) { if (i < NS && this.stun[i] > 0) { this.stun[i]--; continue; } if (act[i] >= ACTIONS) { if (i >= NS) this.use(i - NS, act[i]); continue; } }
         const mv = act[i] % ACTIONS, gait = this.hear ? act[i] % 3 : 0, go = this.hear ? gait > 0 : mv % 2, turn = TURNS[this.hear ? (act[i] / 3) | 0 : (mv / 2) | 0]; this.loud[i] = 0;
         A[i] += turn; if (A[i] > Math.PI) A[i] -= 2 * Math.PI; else if (A[i] < -Math.PI) A[i] += 2 * Math.PI;
         const full = 3.6 * (i < NS ? R.seekerSpeed : 1) * DT, v = this.hear ? full * (gait === 2 ? 1 : gait ? R.sneak : 0) : full;
@@ -312,6 +333,7 @@ HS_PART(function (root) {
       if (!hiding) for (let h = 0; h < NH; h++) {
         const j = NS + h; if (this.out[j]) continue;
         for (let s = 0; s < NS; s++) {
+          if (this.stun[s] > 0) continue;
           if (Math.hypot(X[j] - X[s], Z[j] - Z[s]) < CATCH && y.sees(X[s], Z[s], X[j], Z[j])) {
             this.out[j] = 1; this.held[j] = -1; this.caughtAt[h] = this.t; st.caught++;
             for (let q = 0; q < NS; q++) rew[q] += (q === s ? 2 : 1) * R.sCatch;
@@ -321,6 +343,9 @@ HS_PART(function (root) {
             break;
           }
         }
+      }
+      if (this.trick) { // 가짜를 건드리면 펑 터지고 도깨비는 잠깐 멈춤
+        for (let k = 0; k < NH; k++) { if (this.ct[k] > 0) this.ct[k] = Math.max(0, this.ct[k] - DT); if (hiding || this.fake[k] !== 1) continue; for (let s = 0; s < NS; s++) if (!this.stun[s] && Math.hypot(this.fx[k] - X[s], this.fz[k] - Z[s]) < CATCH && y.sees(X[s], Z[s], this.fx[k], this.fz[k])) { this.fake[k] = 2; this.stun[s] = this.rules.stun || STUN; rew[s] -= R.sFake || 0; if (this.known[NH + k]) st.fooled++; this.events.push({ type: 'pop', s, h: k, x: this.fx[k], z: this.fz[k] }); break; } }
       }
       if (R.thaw) for (let h = 0; h < NH; h++) {
         const j = NS + h; if (!this.out[j] || this.t - this.caughtAt[h] < 12) continue;
@@ -365,6 +390,26 @@ HS_PART(function (root) {
         this.done = true; this.win = live === 0 ? 's' : 'h'; st.left = live; st.endT = this.t;
       }
       return this.done;
+    }
+    // 토끼 h가 도구를 씀
+    use(h, a) {
+      const j = NS + h; if (a === DECOY && !this.fake[h]) { this.fake[h] = 1; this.fx[h] = this.x[j]; this.fz[h] = this.z[j]; this.fa[h] = this.a[j]; this.st.fakes++; this.events.push({ type: 'fake', h, x: this.x[j], z: this.z[j] }); }
+      else if (a === SMOKE && this.ct[h] < 0) { this.ct[h] = CLOUD_T; this.cx[h] = this.x[j]; this.cz[h] = this.z[j]; this.st.clouds++; this.events.push({ type: 'smoke', h, x: this.x[j], z: this.z[j] }); }
+    }
+    // 도깨비 i에게 보여 줄 순서: 지금 보이는 것, 방금 움직인 것, 가까운 것부터. 눈에 보이는 것만 쓰고, 같으면 판마다 섞은 순서
+    order(i) {
+      const K = this.rk, out = this.rank; for (let u = 0; u < FIG; u++) { const f = out[u] = this.perm[u], real = f < NH, q = real ? f : f - NH; if (!this.known[f] || (real ? this.out[NS + q] && !this.rules.thaw : this.fake[q] === 2)) { K[f] = 1e6 + u; continue; } const m = real ? this.memS : this.memF, d = Math.hypot(m[q * 3] - this.x[i], m[q * 3 + 1] - this.z[i]); K[f] = (m[q * 3 + 2] === 0 ? 0 : 1e4) + (this.still[f] < 1 ? 0 : 1e3) + d + u * 1e-7; }
+      return out.sort((a, b) => K[a] - K[b]);
+    }
+    // 도깨비 i가 보는 형체 f(0에서 2는 진짜, 3에서 5는 가짜). 한 번도 못 봤으면 모두 0
+    figure(i, f, o, k, x, z, c, s) {
+      const real = f < NH, q = real ? f : f - NH, gone = real ? this.out[NS + q] && !this.rules.thaw : this.fake[q] === 2; if (gone || !this.known[f]) { for (let e = 0; e < OPP; e++) o[k++] = 0; if (gone) o[k - 1] = 1; return; }
+      const m = real ? this.memS : this.memF, dx = m[q * 3] - x, dz = m[q * 3 + 1] - z, d = Math.sqrt(dx * dx + dz * dz), g = 1 / (d + 0.5), age = m[q * 3 + 2], a = real ? this.a[NS + q] : this.fa[q];
+      o[k++] = (real ? this.vis[i * NH + q] : this.visF[i * NH + q]) ? 1 : 0; o[k++] = (dx * c + dz * s) * g; o[k++] = (-dx * s + dz * c) * g; o[k++] = 2 / (1 + d); o[k++] = d / ARENA; o[k++] = Math.min(1, age / 8); o[k++] = age === 0 ? Math.cos(a - this.a[i]) : 0; o[k++] = age === 0 ? Math.sin(a - this.a[i]) : 0; o[k++] = real && this.out[NS + q] ? 1 : 0;
+    }
+    clouds(o, k, x, z, c, s) { // 가까운 연막 둘
+      const L = [0, 1, 2].filter(q => this.ct[q] > 0).map(q => { const dx = this.cx[q] - x, dz = this.cz[q] - z; return [Math.sqrt(dx * dx + dz * dz), dx, dz, this.ct[q]]; }).sort((a, b) => a[0] - b[0]);
+      for (let q = 0; q < 2; q++) { const w = L[q]; if (!w) { for (let e = 0; e < 4; e++) o[k++] = 0; continue; } const g = 1 / (w[0] + 0.5); o[k++] = (w[1] * c + w[2] * s) * g; o[k++] = (-w[1] * s + w[2] * c) * g; o[k++] = 2 / (1 + w[0]); o[k++] = w[3] / CLOUD_T; } return k;
     }
     // 발걸음 통계: 토끼가 도깨비 가까이(6 안), 멀리(10 밖)에서, 들키지 않았을 때와 들켰을 때 얼마나 뛰나
     gaits(act, hiding) {
@@ -452,7 +497,8 @@ HS_PART(function (root) {
       o[k++] = (R.seekerSpeed - 1) * 3;
       o[k++] = seeker ? 0 : this.seen(i - NS) ? 1 : 0;
       const n = seeker ? NH : NS, off = seeker ? NS : 0, mem = seeker ? this.memS : this.memH;
-      for (let q = 0; q < n; q++) {
+      if (this.trick && seeker) this.order(i); if (this.trick && seeker) for (let q = 0; q < NH; q++) { this.figure(i, this.rank[q], o, k, x, z, c, s); k += OPP; }
+      else for (let q = 0; q < n; q++) {
         const j = off + q;
         if (this.out[j] && !R.thaw) { for (let e = 0; e < OPP; e++) o[k++] = 0; o[k - 1] = 1; continue; }
         const v = seeker ? this.vis[i * NH + q] : this.spot[q * NH + i - NS];
@@ -482,6 +528,13 @@ HS_PART(function (root) {
           sum[b] += this.stale[j * CELLS + e] / d2; w[b] += 1 / d2;
         }
         for (let b = 0; b < 8; b++) o[k++] = w[b] > 0 ? sum[b] / w[b] : 0;
+      }
+      if (this.trick) {
+        if (seeker) { for (let q = NH; q < FIG; q++) { this.figure(i, this.rank[q], o, k, x, z, c, s); k += OPP; } for (let q = 0; q < FIG; q++) { const f = this.rank[q]; o[k++] = this.known[f] ? Math.max(0, 1 - this.still[f] / 3) : 0; } k = this.clouds(o, k, x, z, c, s); } // 형체마다 움직이는 것을 본 지 얼마나 됐나: 방금 1, 3초 넘었거나 한 번도 못 봤으면 0
+        else {
+          const h = i - NS; o[k++] = this.fake[h] ? 0 : 1; o[k++] = this.ct[h] < 0 ? 1 : 0; k = this.clouds(o, k, x, z, c, s);
+          for (let q = 0; q < NH; q++) { const u = (h + q) % NH; if (this.fake[u] !== 1) { o[k++] = 0; o[k++] = 0; o[k++] = 0; continue; } const dx = this.fx[u] - x, dz = this.fz[u] - z, d = Math.sqrt(dx * dx + dz * dz), g = 1 / (d + 0.5); o[k++] = (dx * c + dz * s) * g; o[k++] = (-dx * s + dz * c) * g; o[k++] = 2 / (1 + d); }
+        }
       }
       if (this.hear) { // 들린 발소리: 크기, 방향, 지난 시간. 마지막은 지금 내가 소리를 내고 있는지
         for (let q = 0; q < n; q++) {
@@ -517,6 +570,6 @@ HS_PART(function (root) {
 
   root.HS = Object.assign(root.HS || {}, {
     ARENA, HALF, RADIUS, CATCH, DT, NS, NH, NA, RAYS, RAY_MAX, VIEW, HALF_FOV, TURNS, ACTIONS, LAYOUT, OBS_S, OBS_H,
-    BOX, NB, SPECS, specOf, FORT, FORT_RULES, FORT_OPT, SOUND_RULES, SOUND_OPT, HEAR, DEFAULT_WALLS, DEFAULT_RULES, Yard, Env, rng, shuffleWalls
+    BOX, NB, SPECS, specOf, FORT, FORT_RULES, FORT_OPT, SOUND_RULES, SOUND_OPT, TRICK_RULES, TRICK_OPT, DECOY, SMOKE, CLOUD, CLOUD_T, HEAR, DEFAULT_WALLS, DEFAULT_RULES, Yard, Env, rng, shuffleWalls
   });
 });
