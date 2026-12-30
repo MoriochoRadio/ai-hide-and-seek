@@ -1,5 +1,5 @@
 // 신경망과 학습(PPO). 외부 라이브러리 없이 직접 계산합니다.
-(function (root) {
+HS_PART(function (root) {
   'use strict';
   const HS = root.HS = root.HS || {};
   const HIDDEN = 64;
@@ -150,7 +150,7 @@
       this.k1 = a(H); this.k2 = a(H); this.vo = a(4); this.dv = a(4);
       this.opp = [0, 1].map(() => new Brain(this.heap, me ? 'h' : 's', o.envs * this.oppN));
       this.opp[0].net.init(this.rand, 0.01); this.opp[1].net.init(this.rand, 0.01);
-      this.pool = []; this.iter = 0; this.games = 0; this.samples = 0;
+      this.pool = []; this.iter = 0; this.games = 0; this.samples = 0; this.boost = 0; // 바뀐 직후 한동안은 새 수를 더 많이 시도
       this.yards = [new HS.Yard(HS.DEFAULT_WALLS)]; this.rules = Object.assign({}, HS.DEFAULT_RULES);
       this.vary = 0; // 벽을 무작위로 바꾼 마당에서 연습하는 비율
       this.envs = []; for (let e = 0; e < o.envs; e++) { const v = new HS.Env(this.yards[0], this.rules, o.seed * 1000 + e + (me ? 0 : 500)); v.scatter = o.scatter; this.envs.push(v); }
@@ -163,6 +163,7 @@
     setWorld(walls, rules) {
       if (walls) { this.yards = [new HS.Yard(walls)]; }
       if (rules) Object.assign(this.rules, rules);
+      this.boost = 60;
       for (const v of this.envs) { v.yard = this.yards[0]; v.reset(); }
     }
     get() { return { pi: this.pi.get(), vf: this.vf.get() }; }
@@ -170,7 +171,7 @@
       this.pi.set(b.pi); if (b.vf) this.vf.set(b.vf);
       if (!keepAdam) for (const n of [this.pi, this.vf]) { const F = this.heap.F; F.fill(0, n.g, n.g + n.size); F.fill(0, n.m, n.m + n.size); F.fill(0, n.v, n.v + n.size); n.step = 0; }
     }
-    fresh(seed) { this.rand = HS.rng(seed); this.pi.init(this.rand, 0.01); this.vf.init(this.rand, 0.1); this.pool = []; this.iter = 0; this.games = 0; this.samples = 0; this.clearStats(); for (const v of this.envs) v.reset(); }
+    fresh(seed) { this.rand = HS.rng(seed); this.pi.init(this.rand, 0.01); this.vf.init(this.rand, 0.1); this.pool = []; this.iter = 0; this.games = 0; this.samples = 0; this.boost = 0; this.clearStats(); for (const v of this.envs) v.reset(); }
     // 상대편의 최신 뇌. 가끔 예전 상대와도 붙여서 한 가지 수에만 빠지지 않게 함
     setOpponent(w, remember) {
       this.opp[0].net.set(w);
@@ -228,7 +229,7 @@
       }
     }
     learn() {
-      const o = this.o, F = this.heap.F, I = this.I, A = HS.ACTIONS, P = this.pi.P, idx = [];
+      const o = this.o, F = this.heap.F, I = this.I, A = HS.ACTIONS, P = this.pi.P, idx = [], coef = o.ent * (1 + 3 * this.boost / 60); if (this.boost > 0) this.boost--;
       for (let k = 0; k < this.mask.length; k++) if (this.mask[k]) idx.push(k);
       if (idx.length < 64) return null;
       let m = 0, s = 0; for (const k of idx) m += this.adv[k]; m /= idx.length; for (const k of idx) s += (this.adv[k] - m) ** 2; s = Math.sqrt(s / idx.length) + 1e-6;
@@ -248,7 +249,7 @@
             const lp = Math.log(Math.max(1e-10, F[d + a])), ratio = Math.exp(lp - this.logp[k]), adv = (this.adv[k] - m) / s;
             const cut = (adv > 0 && ratio > 1 + o.clip) || (adv < 0 && ratio < 1 - o.clip), w = cut ? 0 : -adv * ratio;
             for (let c = 0; c < A; c++) { // d(-adv*ratio - ent*H)/dlogit
-              const q = F[d + c]; F[d + c] = (w * ((c === a ? 1 : 0) - q) + o.ent * q * (Math.log(Math.max(q, 1e-10)) + h)) / n;
+              const q = F[d + c]; F[d + c] = (w * ((c === a ? 1 : 0) - q) + coef * q * (Math.log(Math.max(q, 1e-10)) + h)) / n;
             }
             for (let c = A; c < P; c++) F[d + c] = 0;
             const e = F[this.vo + i * 4] - this.ret[k], dv = this.dv + i * 4;
@@ -310,4 +311,4 @@
   }
 
   Object.assign(HS, { Heap, Net, Brain, Learner, versus, pack, unpack, netSize, HIDDEN });
-})(typeof globalThis !== 'undefined' ? globalThis : self);
+});

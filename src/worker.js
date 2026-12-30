@@ -1,5 +1,5 @@
 // 뒤에서 쉬지 않고 연습하는 일꾼. 한 편(술래 또는 도망자)씩 맡습니다.
-(function (root) {
+HS_PART(function (root) {
   'use strict';
   const HS = root.HS;
   // post: 결과를 보내는 함수. 돌려주는 함수에 명령을 넣으면 됩니다.
@@ -26,9 +26,18 @@
       else if (m.cmd === 'opt') Object.assign(L.o, m.opt);
     };
   };
-  // 웹 워커로 불렸을 때
-  if (typeof root.importScripts === 'function' && typeof root.postMessage === 'function' && !root.document) {
+  // 시험: 늘 똑같은 상대와 붙여서 실력을 잼. 상대가 같이 늘어도 헷갈리지 않습니다.
+  HS.exam = m => {
+    const o = { games: m.games || 48, walls: m.walls, rules: m.rules, seed: m.seed || 11 };
+    return { hunt: HS.versus(m.s, m.refH, o), hide: HS.versus(m.refS, m.h, o) };
+  };
+  // 페이지가 이 파일들의 글자를 그대로 담은 blob으로 워커를 띄우면 여기로 들어옵니다.
+  if (root.HS_IS_WORKER) {
     const run = HS.makeCoach(m => root.postMessage(m), (f, ms) => setTimeout(f, ms));
-    root.onmessage = e => run(e.data);
+    root.onmessage = e => {
+      const m = e.data;
+      if (m.cmd === 'exam') root.postMessage(Object.assign({ type: 'exam', id: m.id }, HS.exam(m)));
+      else run(m);
+    };
   }
-})(typeof globalThis !== 'undefined' ? globalThis : self);
+});

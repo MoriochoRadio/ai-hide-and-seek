@@ -1,0 +1,13 @@
+{
+  "name": "ai-hide-and-seek",
+  "version": "1.0.0",
+  "private": true,
+  "description": "브라우저에서 스스로 배우는 3D AI 술래잡기",
+  "scripts": {
+    "start": "npx http-server . -p 8080 -c-1",
+    "test": "node --test tests/net.test.cjs tests/sim.test.cjs",
+    "test:page": "xvfb-run -a node --test tests/page.test.cjs",
+    "train": "node tools/train.cjs out 30 0.35"
+  },
+  "devDependencies": { "@napi-rs/canvas": "*", "gl": "*", "jsdom": "*" }
+}

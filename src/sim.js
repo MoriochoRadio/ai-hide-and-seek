@@ -1,6 +1,6 @@
 // 술래잡기 시뮬레이션: 벽, 시야, 이동, 규칙, 점수.
 // 화면과 무관하게 돌아가서 브라우저, 웹 워커, Node 어디서나 같은 코드를 씁니다.
-(function (root) {
+HS_PART(function (root) {
   'use strict';
 
   const ARENA = 20, HALF = ARENA / 2;     // 마당 한 변의 길이
@@ -9,7 +9,7 @@
   const DT = 0.125;                       // 한 걸음 = 1/8초
   const NS = 2, NH = 3, NA = NS + NH;     // 술래 2, 도망자 3
   const RAYS = 16, RAY_MAX = 12;
-  const VIEW = 11, HALF_FOV = 58 * Math.PI / 180; // 술래 시야 거리와 각도(좌우 58도)
+  const VIEW = 9, HALF_FOV = 45 * Math.PI / 180; // 술래 시야 거리와 각도(좌우 45도)
   const NEAR = 2.2;                       // 이 거리 안이면 벽 너머라도 발소리가 들림
   const TURNS = [-0.5, -0.17, 0, 0.17, 0.5];
   const ACTIONS = TURNS.length * 2;       // 방향 5가지 x (멈춤, 전진)
@@ -36,7 +36,7 @@
     hIdle: 0,      // 도망자: 가만히 있으면 감점
     sCatch: 1,     // 술래: 잡으면 가점
     sSee: 1,       // 술래: 보고 있기만 해도 가점
-    seekerSpeed: 1.08, // 도망자 속도 대비 술래 속도
+    seekerSpeed: 0.92, // 도망자 속도 대비 술래 속도
     hideTime: 5,   // 술래가 눈 감고 세는 시간(초)
     roundTime: 30, // 찾는 시간(초)
     thaw: 0        // 1이면 얼음땡: 친구가 건드리면 풀려남
@@ -101,7 +101,7 @@
     }
     // (x,z)에서 (dx,dz) 방향으로 벽까지의 거리
     ray(x, z, dx, dz, max) {
-      const ix = 1 / (dx || 1e-9), iz = 1 / (dz || 1e-9), B = this.box;
+      dx = dx || 1e-9; dz = dz || 1e-9; const ix = 1 / dx, iz = 1 / dz, B = this.box;
       let t = Math.min(max, ((dx > 0 ? HALF : -HALF) - x) * ix, ((dz > 0 ? HALF : -HALF) - z) * iz);
       for (let i = 0, b = 0; i < this.n; i++, b += 4) {
         let a0 = (B[b] - x) * ix, a1 = (B[b + 1] - x) * ix, c0 = (B[b + 2] - z) * iz, c1 = (B[b + 3] - z) * iz, q;
@@ -220,7 +220,7 @@
         if (go) {
           const ox = X[i], oz = Z[i];
           X[i] += Math.cos(A[i]) * v; Z[i] += Math.sin(A[i]) * v;
-          this.push(i);
+          this.settle(i, ox, oz);
           const m = Math.hypot(X[i] - ox, Z[i] - oz);
           this.moved[i] = m / v; if (m < v * 0.5) this.bump[i] = 1;
         }
@@ -229,7 +229,7 @@
       for (let i = 0; i < NA; i++) for (let j = i + 1; j < NA; j++) {
         if (this.out[i] || this.out[j] || (i < NS) !== (j < NS)) continue;
         const dx = X[j] - X[i], dz = Z[j] - Z[i], d = Math.hypot(dx, dz) || 1e-6, o = 0.9 - d;
-        if (o > 0) { const p = o / 2 / d; X[i] -= dx * p; Z[i] -= dz * p; X[j] += dx * p; Z[j] += dz * p; this.push(i); this.push(j); }
+        if (o > 0) { const p = o / 2 / d, a = X[i], b = Z[i], c = X[j], e = Z[j]; X[i] -= dx * p; Z[i] -= dz * p; X[j] += dx * p; Z[j] += dz * p; this.settle(i, a, b); this.settle(j, c, e); }
       }
       this.t++;
       if (!hiding) for (let h = 0; h < NH; h++) {
@@ -248,7 +248,7 @@
       if (R.thaw) for (let h = 0; h < NH; h++) {
         const j = NS + h; if (!this.out[j] || this.t - this.caughtAt[h] < 12) continue;
         for (let q = 0; q < NH; q++) if (q !== h && !this.out[NS + q] && Math.hypot(X[j] - X[NS + q], Z[j] - Z[NS + q]) < CATCH + 0.15) {
-          this.out[j] = 0; st.thaws++; rew[NS + q] += 2; rew[j] += 1;
+          this.out[j] = 0; st.thaws++; rew[NS + q] += 3; rew[j] += 1;
           this.memS[h * 3 + 2] = 0;
           this.events.push({ type: 'thaw', by: q, h });
           break;
@@ -275,7 +275,7 @@
       if (!hiding) for (let s = 0; s < NS; s++) {
         let r = -0.01;
         for (let h = 0; h < NH; h++) if (this.vis[s * NH + h] === 1) r += 0.012 * R.sSee;
-        if (who[s] >= 0 && !this.out[NS + who[s]] && R.sCatch) {
+        if (who[s] >= 0 && !this.out[NS + who[s]] && R.sCatch > 0) {
           const d = Math.hypot(X[NS + who[s]] - X[s], Z[NS + who[s]] - Z[s]);
           r += 0.12 * Math.max(-1, Math.min(1, before[s] - d)) * Math.min(1, R.sCatch);
         }
@@ -288,6 +288,8 @@
       }
       return this.done;
     }
+    // 벽에서 밀어내되, 좁은 틈에 끼면 원래 자리로
+    settle(i, ox, oz) { this.push(i); const y = this.yard; if (!y.clear(this.x[i], this.z[i], RADIUS - 0.08) && y.clear(ox, oz, RADIUS - 0.08)) { this.x[i] = ox; this.z[i] = oz; } }
     push(i) {
       const X = this.x, Z = this.z, B = this.yard.box, L = HALF - RADIUS;
       for (let it = 0; it < 2; it++) {
@@ -371,4 +373,4 @@
     ARENA, HALF, RADIUS, CATCH, DT, NS, NH, NA, RAYS, VIEW, HALF_FOV, ACTIONS, OBS_S, OBS_H,
     DEFAULT_WALLS, DEFAULT_RULES, Yard, Env, rng, shuffleWalls
   });
-})(typeof globalThis !== 'undefined' ? globalThis : self);
+});

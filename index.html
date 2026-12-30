@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>AI 술래잡기</title>
+<meta name="claude:search" content="브라우저에서 도깨비(술래) AI와 토끼(도망자) AI가 스스로 술래잡기를 배우는 3D 게임. 담장을 끌어 옮기거나 점수 규칙을 바꾸면 AI가 그 자리에서 다시 배우고, 실력 그래프로 느는 모습을 봅니다. 한옥 담장과 장독대가 있는 마당 미니어처 화면. AI hide and seek, reinforcement learning, self-play, PPO 시뮬레이션.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage" aria-label="3D 마당">
+  <canvas id="view" tabindex="0" aria-label="술래잡기 마당. 빈 곳을 끌면 시점이 돌고, 담장을 끌면 담장이 움직입니다."></canvas>
+  <header id="head">
+    <h1>AI 술래잡기</h1>
+    <p id="who">불러오는 중이에요</p>
+  </header>
+  <div id="score" role="status">
+    <strong id="clock">0초</strong><span id="phase">준비</span>
+    <span id="lives" aria-label="남은 토끼"><i></i><i></i><i></i></span>
+  </div>
+  <div id="tour" hidden><p id="tourText"></p><button id="tourSkip" type="button">그만 보기</button></div>
+  <p id="say" aria-live="polite"></p>
+  <div id="wallbar" hidden>
+    <span>고른 담장</span>
+    <button id="wallTurn" type="button">돌리기</button>
+    <button id="wallDel" type="button">치우기</button>
+    <button id="wallOk" type="button">다 됐어요</button>
+  </div>
+  <div id="play">
+    <button id="pause" type="button" aria-pressed="false">멈춤</button>
+    <button id="speed" type="button">1배속</button>
+    <button id="camera" type="button">전체 보기</button>
+  </div>
+  <p id="fail" hidden></p>
+</main>
+<aside id="panel">
+  <section id="grow">
+    <h2 id="growTitle">얼마나 배웠을까요</h2>
+    <p class="key"><span class="s">도깨비가 잡은 비율</span><span class="h">토끼가 버틴 비율</span></p>
+    <div id="gens"></div>
+    <div id="live" hidden>
+      <div id="plot"><svg id="chart" role="img" aria-label="연습 판 수에 따른 실력 그래프"></svg><div id="tip" hidden></div></div>
+      <dl id="nums">
+        <div><dt>연습한 판</dt><dd id="nGames">0</dd></div>
+        <div><dt>1초에</dt><dd id="nRate">0판</dd></div>
+        <div><dt>토끼가 벽에 박은 비율</dt><dd id="nBump">0%</dd></div>
+      </dl>
+      <details><summary>숫자로 보기</summary><table><thead><tr><th>연습한 판</th><th>잡은 비율</th><th>버틴 비율</th></tr></thead><tbody id="rows"></tbody></table></details>
+    </div>
+    <p id="growNote" class="note"></p>
+    <div class="row" id="mix">
+      <label>도깨비 <select id="genS"></select></label>
+      <label>토끼 <select id="genH"></select></label>
+    </div>
+  </section>
+  <section id="train">
+    <h2>직접 키우기</h2>
+    <div class="row">
+      <button id="fromZero" type="button" class="main">갓 태어난 AI부터 키우기</button>
+      <button id="fromNow" type="button">지금 AI 더 가르치기</button>
+      <button id="fromSave" type="button" hidden>지난번 AI 이어 키우기</button>
+      <button id="hold" type="button" hidden>연습 멈추기</button>
+      <button id="toLook" type="button" hidden>미리 훈련한 AI 보기</button>
+    </div>
+    <p id="trainNote" class="note">이 컴퓨터가 직접 가르쳐요. 화면 뒤에서 수십 판씩 한꺼번에 연습하고, 마당에는 지금 막 배운 AI가 나와요.</p>
+  </section>
+  <section id="meddle">
+    <h2>방해하기</h2>
+    <p class="note">바꾸는 순간부터 AI가 새 마당과 새 규칙으로 다시 배워요.</p>
+    <h3>담장</h3>
+    <p class="note">마당에서 담장을 잡아 끌면 옮겨져요.</p>
+    <div class="row">
+      <button id="wallAdd" type="button">하나 더 세우기</button>
+      <button id="wallMix" type="button">마구 섞기</button>
+      <button id="wallReset" type="button">처음대로</button>
+    </div>
+    <h3>점수 규칙</h3>
+    <div id="presets" role="group" aria-label="점수 규칙 고르기"></div>
+    <details id="fine"><summary>점수 직접 정하기</summary><div id="sliders"></div></details>
+  </section>
+  <section id="about">
+    <details><summary>어떻게 배우나요</summary>
+      <p>도깨비와 토끼는 저마다 작은 신경망 하나로 움직여요. 쫓아가라, 숨으라는 명령은 코드에 없어요. 주변 벽까지의 거리와 마지막으로 본 상대 위치 같은 값만 보고 어느 쪽으로 갈지 고르고, 점수가 오른 선택을 조금씩 더 자주 하게 돼요. 이 방식을 강화학습(PPO)이라고 해요.</p>
+      <p>도깨비 둘은 앞쪽 부채꼴만 볼 수 있고 토끼보다 조금 느려요. 토끼 셋은 사방을 봐요. 도깨비가 5초를 센 뒤 30초 안에 셋을 다 잡으면 도깨비 승리예요.</p>
+      <p>실력은 늘 똑같은 상대와 붙여서 재요. 그래야 상대가 같이 늘어도 진짜로 늘었는지 알 수 있어요.</p>
+    </details>
+  </section>
+</aside>
+<div id="toast" role="status" hidden></div>
+<script src="vendor/three.min.js"></script>
+<script src="src/part.js"></script>
+<script src="src/kernel.js"></script>
+<script src="src/sim.js"></script>
+<script src="src/net.js"></script>
+<script src="src/worker.js"></script>
+<script src="src/render.js"></script>
+<script src="data/brains.js"></script>
+<script src="src/gym.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
